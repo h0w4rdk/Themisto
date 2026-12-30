@@ -2,11 +2,17 @@
 
 # Themisto v1.0.0
 
-**Build 10 · macOS 14 or later · Source distribution**
+**Build 10 · macOS 14 or later · Apple silicon and Intel**
 
 Themisto puts your calendar, inbox, local forecast and news in a single dashboard on your Mac. Keep it open during the day or bring it back from the Dock or menu bar. You can use each integration independently.
 
-[Build on macOS](#build-on-macos) · [User guide](Documentation/Guide.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)
+[![Download for macOS](Documentation/download-macos.svg)](https://github.com/h0w4rdk/Themisto/releases/download/v1.0.0/Themisto-v1.0.0.dmg)
+
+Quit any previous copy of Themisto. Open the DMG, drag **Themisto** into **Applications**, then eject the disk image and open Themisto from Applications.
+
+**Before you download** — The app is ad hoc signed and has no Apple notarisation. macOS may block it because it cannot verify the developer. See [Apple’s guidance](https://support.apple.com/en-us/102445) or build from source below.
+
+[DMG checksum](https://github.com/h0w4rdk/Themisto/releases/download/v1.0.0/Themisto-v1.0.0.dmg.sha256) · [Build on macOS](#build-on-macos) · [User guide](Documentation/Guide.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)
 
 ![Themisto with upcoming events between the headlines and inbox, above a mountain lake](Documentation/dashboard.png)
 
