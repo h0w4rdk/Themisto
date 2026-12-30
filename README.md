@@ -10,7 +10,20 @@ Themisto puts your calendar, inbox, local forecast and news in a single dashboar
 
 Quit any previous copy of Themisto. Open the DMG, drag **Themisto** into **Applications**, then eject the disk image and open Themisto from Applications.
 
-**Before you download** — The app is ad hoc signed and has no Apple notarisation. macOS may block it because it cannot verify the developer. See [Apple’s guidance](https://support.apple.com/en-us/102445) or build from source below.
+### If macOS blocks Themisto
+
+Themisto v1.0.0 is ad hoc signed and hasn’t been notarised by Apple. Use these steps only if macOS says it can’t verify the developer or check the app for malware, and you trust the download from the [official release](https://github.com/h0w4rdk/Themisto/releases/tag/v1.0.0).
+
+**Stop if macOS says the app is damaged, contains malware or will harm your Mac.** Don’t override those warnings.
+
+1. In **Finder → Applications**, double-click **Themisto**. If the verification warning appears, click **Done** or **Cancel** to dismiss it.
+2. Open the **Apple menu → System Settings → Privacy & Security**.
+3. Scroll down to **Security**. Find the message naming **Themisto** and click **Open Anyway** beside it.
+4. If prompted, use Touch ID or enter your Mac login password in the macOS prompt. Confirm that the dialog names **Themisto**, then click **Open** or **Open Anyway**.
+
+**Can’t see Open Anyway?** The button appears for about an hour after a blocked launch. Try opening Themisto from Applications again, then return to **Privacy & Security**. If your Mac is managed by work or school, you may need to contact your administrator.
+
+This exception applies only to Themisto. You can also [read Apple’s guidance](https://support.apple.com/en-us/102445) or build from source below.
 
 [DMG checksum](https://github.com/h0w4rdk/Themisto/releases/download/v1.0.0/Themisto-v1.0.0.dmg.sha256) · [Build on macOS](#build-on-macos) · [User guide](Documentation/Guide.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)
 
