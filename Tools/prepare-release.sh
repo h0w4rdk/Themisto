@@ -37,12 +37,13 @@ done < "$tmp/expected"
   grep -qx 'MIT License' LICENSE
   ./test.sh
   THEMISTO_SIGN_IDENTITY=- ./build.sh
-  bundle=build/Themisto.app/Contents
+  name=$(plutil -extract CFBundleName raw Resources/Info.plist)
+  bundle="build/$name.app/Contents"
   for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion LSMinimumSystemVersion; do
     [[ "$(plutil -extract "$key" raw Resources/Info.plist)" == "$(plutil -extract "$key" raw "$bundle/Info.plist")" ]]
   done
   minimum=$(plutil -extract LSMinimumSystemVersion raw Resources/Info.plist)
-  actual=$(otool -l "$bundle/MacOS/Themisto" | awk '$1=="minos" {print $2}')
+  actual=$(otool -l "$bundle/MacOS/$name" | awk '$1=="minos" {print $2}')
   [[ "$actual" == "$minimum" ]] || { echo "Expected macOS $minimum, got $actual" >&2; exit 1; }
   [[ "$(find "$bundle/Resources" -type f | wc -l | tr -d ' ')" == 9 ]]
   for resource in Mail.js Themisto.icns Web/{app.css,index.html,start.js,themisto.svg}; do

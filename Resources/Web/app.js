@@ -1,4 +1,4 @@
-import {api,esc,link,defaults,titles,liveClock,toolTime,layout,assign,dayKey,moveDay,clock,fullDate,shortDate,elapsed,duration,localStamp,eventRange,dayTitle,upcoming,forecastKind,forecastSlots,todayOnly,sender,rowsFor} from './core.js'
+import {api,esc,link,defaults,titles,liveClock,dashboardDate,toolTime,windowCards,carouselPrefs,dayKey,moveDay,clock,fullDate,shortDate,elapsed,duration,localStamp,eventRange,dayTitle,upcoming,forecastKind,forecastSlots,todayOnly,sender,rowsFor} from './core.js'
 import {backdrop,thumbnail} from './scene.js'
 const $=(q,node=document)=>node.querySelector(q)
 const $$=(q,node=document)=>Array.from(node.querySelectorAll(q))
@@ -11,6 +11,7 @@ const state={
   day:dayKey(),focus:null,compact:innerWidth<=660,reading:null,screen:'',lastSync:0
 }
 const paths={
+ markets:'M3 3v18h18M5 16l5-6 4 3 7-9',
  player:'M9 18V5l12-2v13M9 18a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0M21 16a3 2.5 0 1 1-6 0 3 2.5 0 1 1 6 0',
  play:'M6 4v16L20 12Z',pause:'M8 5v14M16 5v14',
  previous:'M5 5v14M19 5 7 12l12 7Z',skip:'M19 5v14M5 5l12 7-12 7Z',
@@ -26,6 +27,9 @@ const paths={
  settings:'M3 7h7m4 0h7M3 17h13m4 0h1M10 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M16 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0',
  brief:'M12 2l2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5Z',
  weather:'M8 19a4 4 0 0 1 0-8 6 6 0 0 1 11 2 3 3 0 1 1 0 6Z M12 7A4 4 0 0 0 5 10M3 4l1 1M8 2v1M2 9h1',
+ bookmark:'M6 4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v17l-6-4-6 4Z',
+ enlarge:'M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6',
+ northEast:'M5 19 19 5M6 5h13v13',
  refresh:'M20 10a8 8 0 1 0-1 7M20 4v6h-6',
  right:'M4 12h16m-7-7 7 7-7 7',next:'m9 5 7 7-7 7',prev:'m15 5-7 7 7 7',
  plus:'M12 4v16M4 12h16',x:'M5 5l14 14M5 19 19 5',
@@ -34,6 +38,7 @@ const paths={
  alerts:'M5 17h14c-2-2-2-3-2-8a5 5 0 0 0-10 0c0 5 0 6-2 8ZM10 20q2 3 4 0M12 2v2',
  location:'M3 10 21 3l-7 18-2-9Z',
  chat:'M5 18 3 21l1-6a9 8 0 1 1 4 4M8 10h8m-8 4h5',
+ unlocked:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8-1M12 14v3',
  lock:'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3',
  palette:'M12 3a9 9 0 1 0 0 18c4 0-1-6 4-6h2a3 3 0 0 0 3-3 9 9 0 0 0-9-9ZM7 12h.1M10 8h.1m4 0h.1m3 3h.1',
  check:'M4 12l5 5L20 6',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l4 2'
@@ -54,7 +59,7 @@ const subtitle=(title,caption)=>`<div><h3>${esc(title)}</h3><p class="hint">${es
 const checkedCount=()=>state.agenda.calendars.filter(c=>c.selected).length
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 const quiet=()=>state.prefs.motion==='reduced'||reduce.matches||state.status.reduced
-const shown=()=>layout(state.prefs.order,state.focus)
+const shown=()=>windowCards(state.prefs,state.focus,state.visitFrom)
 let toastTimer,refreshVersion=0,agendaVersion=0,screenVersion=0,settingsWrite=Promise.resolve()
 const commonError='Please try again.'
 function notice(message) {
@@ -82,17 +87,21 @@ function modal(screen,title,html,back='',focus=''){
   if(nativeSwitches)for(const animation of $('.dialogBody').getAnimations())animation.finished.then(queueSwitches,queueSwitches)
   $(focus||'.dialogTop button:last-child',dialog)?.focus({preventScroll:true})
 }
+function dismissDialog(){
+  if(state.screen==='welcome')run(()=>finishWelcome(false))
+  else closeDialog()
+}
 function closeDialog(){
   cancelLevels()
   screenVersion++;state.screen='';state.reading=null
   editing=null;pendingChange=null
   dialog.close();dialog.replaceChildren()
 }
-dialog.addEventListener('cancel',event=>{event.preventDefault();closeDialog()})
+dialog.addEventListener('cancel',event=>{event.preventDefault();dismissDialog()})
 dialog.addEventListener('click',event=>{
   if(event.target===dialog&&!['edit','delete'].includes(state.screen)){
     const {left,top,right,bottom}=dialog.getBoundingClientRect()
-    if(event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom)closeDialog()
+    if(event.clientX<left||event.clientX>right||event.clientY<top||event.clientY>bottom)dismissDialog()
   }
 })
 function savePrefs(patch){
@@ -102,16 +111,31 @@ function savePrefs(patch){
   settingsWrite=settingsWrite.then(async()=>{
     const {revision}=await api('settings',copy)
     state.status.settingsRevision=revision
-  }).catch(()=>notice('Couldn’t save these settings. Reconnect to Themisto.'))
-  return settingsWrite
+  })
+  const saved=settingsWrite
+  settingsWrite=saved.catch(()=>notice('Couldn’t save these settings. Reconnect to Themisto.'))
+  return saved
 }
+let artworkKey=""
 function appearance(){
+  const lockButton=$('[data-do=quick-lock]')
+  if(lockButton){
+    lockButton.title=state.status.secure.enabled?'Lock dashboard':'Set up Secure Lock'
+    lockButton.setAttribute('aria-label',lockButton.title)
+  }
   const w=state.weather?.current,h=new Date().getHours()
   const night=w?w.is_day===0:h<7||h>=19
   const mode=night?'night':w&&w.weather_code>=51?'rain':'sun'
   root.toggleAttribute('data-reduce',!!quiet())
   root.toggleAttribute('data-opaque',!!(state.prefs.opaque||state.status.opaque))
   try{backdrop(state.prefs.theme,mode,quiet())}catch{root.style.backgroundColor='var(--nd-fill)'}
+  const key=state.prefs.theme+mode+quiet()+matchMedia('(prefers-color-scheme:dark)').matches
+  if(key!==artworkKey&&!suspended){
+    // Only the decorative artwork ever crosses into the lock cover.
+    const canvas=$('.nd-art')
+    artworkKey=key
+    api('wallpaper',{image:canvas.toDataURL('image/png').split(',')[1],reduce:!!quiet()}).catch(()=>{artworkKey=''})
+  }
   if(quiet())root.getAnimations({subtree:true}).forEach(a=>a.finish())
 }
 function sky(code,night=false) {
@@ -128,10 +152,26 @@ function degree(){
   const w=current()
   return w?`<span class="nd-degree"><span class="nd-icon">${sky(w.weather_code,!w.is_day)}</span>${temp(w.temperature_2m)}</span><span>${esc(state.weather.name)}${state.weather.stale?' · Saved':''}</span>`:''
 }
-function hours(){
-  const rows=forecastSlots(state.weather)
-  if(!rows.length)return ''
-  return `<button class="nd-hourly" data-do="forecast" aria-label="Hourly weather and seven-day forecast">${rows.map(r=>`<div><small>${r.label}</small><b>${temp(r.temp)}</b></div>`).join('')}</button>`
+function updateTopWeather(){
+  const button=$('#topWeather'),w=current()
+  button.hidden=!state.prefs.showWeather
+  button.dataset.do=w||state.status.weather?'show-weather':'location'
+  const label=w?`${state.weather.name} · ${forecastKind(w.weather_code,!w.is_day)} · ${temp(w.temperature_2m)}${state.weather.stale?' · Saved':''}`:
+    state.status.weather?'Show Weather':'Set weather location'
+  if(button.title===label)return
+  button.title=label
+  button.setAttribute('aria-label',w?'Show Weather for '+label:label)
+  button.innerHTML=w?sky(w.weather_code,!w.is_day)+temp(w.temperature_2m)+(state.weather.stale?'<span class="cachedWeather">Saved</span>':''):
+    icon('weather')+(state.status.weather?'Forecast':'Set city')
+}
+function scheduleWeek(){
+  const monday=moveDay(state.day,-((new Date(state.day+'T12:00').getDay()+6)%7))
+  return '<div class="scheduleWeek" role="group" aria-label="Week">'+Array.from({length:7},(_,i)=>{
+    const key=moveDay(monday,i),date=new Date(key+'T12:00')
+    return `<button data-do="pick-day" data-value="${key}" aria-label="${fullDate(date)}" aria-pressed="${key===state.day}"
+      ${key===dayKey()?'aria-current="date"':''} ${key<'1900-01-02'||key>'2199-12-30'?'disabled':''}>
+      <span>${date.toLocaleDateString('en-GB',{weekday:'short'})}</span><b>${date.getDate()}</b></button>`
+  }).join('')+'</div>'
 }
 function eventRow(e){
   const cal=state.agenda.calendars.find(c=>c.id===e.calendar)
@@ -140,9 +180,6 @@ function eventRow(e){
 }
 function dayPanel(main){
   const now=Date.now()
-  const details=main&&state.prefs.showWeather
-  const weather=details?(current()?`<button class="nd-weather" data-do="forecast" title="Seven-day forecast">${degree()}</button>`:`<button class="nd-weather connect" data-do="location">${icon('weather')}${state.status.weather?'Forecast':'Set location'}</button>`):''
-  const hero=`<div class="nd-hero"><div class="nd-time"><time><span></span><span class="seconds"></span></time><div>${fullDate(now)}</div></div>${weather}</div>`
   const list=state.day===dayKey()?upcoming(state.events):state.events
   const next=list.find(e=>e.start>now&&!e.allDay)
   const nextLabel=next&&state.day===dayKey()?'Next in '+duration(next.start-now):''
@@ -152,9 +189,9 @@ function dayPanel(main){
     content=empty('day',state.agenda.enabled?'Choose your calendars':'Your day at a glance',state.agenda.enabled?'Select the calendars you want to see.':'Bring events from Apple Calendar into your day.',btn('calendars',state.agenda.enabled?'Choose calendars':'Connect Calendar','pill primary'))
   }else if(state.errors.day)content=empty('day','Calendar unavailable',state.errors.day,btn('refresh','Retry'))
   else if(!list.length)content=empty('day',state.day===dayKey()&&state.events.length?'Free for the rest of today':'No events planned',state.day===dayKey()?'Your schedule is clear.':'Nothing scheduled for this day.')
-  else content=`<div class="room"><div class="nd-events">${list.slice(0,3).map(eventRow).join('')}</div></div>`
+  else content=`<div class="room"><div class="nd-events">${list.slice(0,main?4:2).map(eventRow).join('')}</div></div>`
   const rail=main&&checkedCount()?`<div class="rail">${btn('date','View day','bare','day')}${btn('new','Add event','pill','plus')}</div>`:''
-  return hero+(details?hours():'')+heading+content+rail
+  return heading+(main?scheduleWeek():'')+content+rail
 }
 const newsDisclosure='Choose which feeds to contact before fetching headlines. Selected publishers or Google News receive your IP address. Alerts are separate.'
 function newsPanel(main){
@@ -178,13 +215,42 @@ function mailPanel(main){
   const body=list.length?`<div class="room"><div class="nd-items">${list.slice(0,main?4:3).map(messageRow).join('')}</div></div>`:empty('mail',state.pending.has('mail')?'Checking Mail…':error?'Mail unavailable':'Inbox clear',error||'No messages to show.',error?btn('mail-settings','Check Mail'):'')
   return (main?accountOptions():'')+body+(error&&list.length?btn('mail-settings','One inbox unavailable','bare'):'')+(main?`<div class="rail">${mac('compose','Compose')}${btn('all-mail','All messages','pill','mail')}</div>`:'')
 }
+const readingValue=(v,unit)=>Number.isFinite(v)?Math.round(v)+unit:'–'
 function forecastRows(count=7){
   const d=state.weather?.daily
-  return d?d.time.slice(0,count).map((v,i)=>`<div class="forecastDay"><strong>${i?new Date((v+43200)*1000).toLocaleDateString('en-GB',{weekday:'short',timeZone:state.weather.timezone}):'Today'}</strong>${sky(d.weather_code[i])}<span>${d.precipitation_probability_max[i]??'–'}%</span><span>${temp(d.temperature_2m_min[i])} / ${temp(d.temperature_2m_max[i])}</span></div>`).join(''):''
+  if(!d?.time)return ''
+  const lows=d.temperature_2m_min||[],highs=d.temperature_2m_max||[]
+  const min=Math.min(...lows.filter(Number.isFinite)),max=Math.max(...highs.filter(Number.isFinite))
+  return d.time.slice(0,count).map((v,i)=>{
+    const label=i?new Date((v+43200)*1000).toLocaleDateString('en-GB',{weekday:'short',timeZone:state.weather.timezone}):'Today'
+    const lo=lows[i],hi=highs[i],span=Math.max(1,max-min)
+    const bar=Number.isFinite(lo)&&Number.isFinite(hi)?`<i style="left:${100*(lo-min)/span}%;width:${100*(hi-lo)/span}%"></i>`:''
+    return `<div class="forecastDay"><strong>${label}</strong>${d.weather_code?.[i]!=null?sky(d.weather_code[i]):'<span>–</span>'}<span>${readingValue(d.precipitation_probability_max?.[i],'%')}</span><span class="wxBand">${temp(lo)}<em>${bar}</em>${temp(hi)}</span></div>`
+  }).join('')
+}
+function weatherHours(){
+  const rows=forecastSlots(state.weather,Date.now(),24)
+  return rows.length?`<div class="wxHours" tabindex="0" role="region" aria-label="Hourly forecast with rain probability">${rows.map(r=>`<div><small>${r.label}</small>${r.code==null?'':sky(r.code,r.night)}<b>${temp(r.temp)}</b><small>${readingValue(r.rain,'%')}</small></div>`).join('')}</div>`:''
+}
+function wxStats(items){
+  return `<div class="wxStats">${items.map(([title,value])=>`<div><small>${title}</small><strong>${value}</strong></div>`).join('')}</div>`
+}
+function weatherDetails(d){
+  const local=v=>Number.isFinite(v)?new Date(v*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:d.timezone}):'–'
+  const vis=d.current.visibility
+  return wxStats([['Peak UV',readingValue(d.daily?.uv_index_max?.[0],'')],['Visibility',Number.isFinite(vis)?(vis/1000).toFixed(1)+' km':'–'],['Sunrise',local(d.daily?.sunrise?.[0])],['Sunset',local(d.daily?.sunset?.[0])]])
 }
 function weatherPanel(main){
-  if(!current())return empty('weather','Your forecast',state.errors.weather||'Use this Mac’s location or search for a city.',btn('location','Set location'))
-  return `<div class="room"><div class="line"><div class="nd-weather">${degree()}</div>${main?`<p>${forecastKind(current().weather_code,!current().is_day)}</p>`:''}</div>${main?hours():''}<div>${main?forecastRows(3):''}</div>${btn('forecast','Seven-day forecast','pill','weather')}</div>`
+  const w=current()
+  if(!w)return empty('weather','Your forecast',state.errors.weather||'Use this Mac’s location or search for a city.',btn('location','Set location'))
+  const summary=`<div class="line wxNow"><div class="nd-weather">${degree()}</div><span>${forecastKind(w.weather_code,!w.is_day)}</span></div>`
+  if(!main)return `<div class="room">${summary}${forecastRows(2)}${btn('show-weather','Show Weather','pill')}</div>`
+  return `<div class="wxBody">${summary}
+    ${wxStats([['Feels like',temp(w.apparent_temperature)],['Wind',readingValue(w.wind_speed_10m,' mph')],['Humidity',readingValue(w.relative_humidity_2m,'%')]])}
+    ${weatherHours()}
+    <div class="line"><strong>Seven days</strong><small>Rain · Low / High °C</small></div>
+    <div>${forecastRows()}</div>
+    <div class="line"><small>${jump('https://open-meteo.com/','Open-Meteo')}</small>${btn('forecast','More details','pill','next')}</div></div>`
 }
 function briefPanel(inWidget=true){
   const items=upcoming(state.events), h=new Date().getHours()
@@ -206,42 +272,48 @@ function article(key){
   return node
 }
 function draw(key,index){
-  const node=article(key),main=index===1
-  node.dataset.col=String(index+1)
-  const header=key==='day'?'':`<header><h3>${icon(key)}${titles[key]}</h3></header>`
+  const node=article(key),main=index===2
+  node.dataset.col=String(index)
+  const title=icon(key)+titles[key]
+  const header=key==='day'&&main?'':`<header><h3>${main?title:`<button class="focusCard" data-do="centre-widget" data-value="${key}" aria-label="Centre ${titles[key]}">${title}</button>`}</h3></header>`
   const markup=header+renderers[key](main)
   if(markup!==cached.get(key)){
     const prior=node.contains(document.activeElement)?document.activeElement:null
     const restore=prior?.dataset.do, val=prior?.dataset.value
     cached.set(key,markup)
     node.innerHTML=markup
+
     if(restore)$$('[data-do]',node).find(b=>b.dataset.do===restore&&b.dataset.value===val)?.focus({preventScroll:true})
   }
 }
 function render(override=false){
   if(suspended||!state.ready||moving&&!override)return
   appearance()
-  const order=shown(),reading=state.compact?[order[1],order[0],order[2]]:order
+  updateTopWeather()
+  const order=shown(),reading=state.compact?[order[2],order[1],order[3],order[0],order[4]]:order
   if(!state.prefs.showChat)setChat(false,false)
   chat.hidden=!state.prefs.showChat
   const focused=document.activeElement
   for(const node of [...grid.children])if(!order.includes(node.dataset.panel))node.remove()
-  order.forEach(draw)
-  reading.forEach((key,i)=>{const node=article(key);if(grid.children[i]!==node)grid.insertBefore(node,grid.children[i]||null)})
+  grid.dataset.count=order.filter(Boolean).length
+  order.forEach((key,i)=>{if(key)draw(key,i)})
+  reading.filter(Boolean).forEach((key,i)=>{const node=article(key);if(grid.children[i]!==node)grid.insertBefore(node,grid.children[i]||null)})
   if(grid.contains(focused)&&document.activeElement!==focused)focused.focus({preventScroll:true})
   updateClock()
+  renderers.markets.sync?.()
 }
 function updateClock(){
-  const now=Date.now(),value=state.prefs.seconds?liveClock(now):clock(now)
-  const time=$('.nd-time time',grid)
-  const brand=$('#brand').lastChild
-  if(!time)brand.textContent=shortDate(now)+' · '+value
-  else if(brand.textContent!=='Themisto')brand.textContent='Themisto'
-  if(time){
-    if(time.firstElementChild.textContent!==value.slice(0,5))time.firstElementChild.textContent=value.slice(0,5)
-    time.lastElementChild.textContent=value.slice(5)
-    time.lastElementChild.hidden=!state.prefs.seconds
+  const now=Date.now(),value=liveClock(now)
+  const time=$('#localTime'),today=$('#today')
+  if(today.dataset.date!==dayKey(now)){
+    today.dataset.date=dayKey(now)
+    today.textContent=dashboardDate(now)
+    today.title='Centre today’s schedule · '+fullDate(now)
+    today.setAttribute('aria-label',today.title)
   }
+  if(time.firstElementChild.textContent!==value.slice(0,5))time.firstElementChild.textContent=value.slice(0,5)
+  time.lastElementChild.hidden=!state.prefs.seconds
+  time.lastElementChild.textContent=state.prefs.seconds?value.slice(5):''
 }
 function cancelMotion(){
   resetDrag()
@@ -254,53 +326,90 @@ function play(node,keyframes,ms,easing){
   animations.push(animation)
   return animation.finished.catch(()=>{})
 }
-// A gesture temporarily rotates all three panels. Only Settings writes their order.
-async function rotate(direction){
+// A jump changes the visible window only. Settings owns the saved cycle.
+async function rotate(direction,target){
   if(suspended||dialog.open||!state.ready)return
-  const before=shown(),target=before[1+direction]
+  const ticket=switching
+  const pending=renderers.markets.freeze()
+  if(pending)await pending
+  if(suspended||dialog.open||(ticket!==switching&&!moving))return
+  const before=shown()
+  target=target||before[2+direction]||before[3]
+  if(!target||before[2]===target){resetDrag();renderers.markets.sync();return}
   const bounds=key=>article(key).getBoundingClientRect()
-  const old=new Map(before.map(key=>[key,bounds(key)]))
+  // Sample presentation geometry before cancelling an interrupted animation.
+  const oldPort=$('.financePort',grid)?.getBoundingClientRect()
+  const interrupted=moving
+  const old=new Map(before.filter(Boolean).map(key=>[key,{
+    rect:bounds(key),opacity:Number(getComputedStyle(article(key)).opacity)
+  }]))
   cancelMotion()
   const stamp=switching
-  state.focus=target===state.prefs.order[1]?null:target
+  state.visitFrom=state.prefs.order.includes(target)?null:
+    state.prefs.order.includes(before[2])?before[2]:state.visitFrom
+  state.focus=target===state.prefs.centre?null:target
   render()
+  grid.focus({preventScroll:true})
   $('#live').textContent=titles[target]+' in centre'
   if(state.compact)article(target).scrollIntoView({block:'nearest',behavior:'instant'})
   if(quiet())return
   moving=true
-  const batch=before.map((key,index)=>{
-    const a=old.get(key),b=bounds(key)
-    // The outer card exits through one edge and re-enters from the opposite edge.
-    const dx=a.left-b.left+(a.width-b.width)/2,dy=a.top-b.top+(a.height-b.height)/2
-    const from=`translate(${dx}px,${dy}px) scale(${a.width/b.width},${a.height/b.height})`
+  renderers.markets.attach()
+  const duration=interrupted?270:380,easing='cubic-bezier(.23,.72,.23,1)'
+  const batch=shown().filter(Boolean).map(key=>{
+    const {rect:a,opacity=1}=old.get(key)||{},b=bounds(key)
+    const enter={transform:`translateX(${direction*35}%) scale(.92)`,opacity:0}
     const end={transform:'none',opacity:1}
-    const frames=!state.compact&&index===1-direction?[
-      {transform:from,opacity:1},
-      {transform:`translate(${dx-direction*a.width*.55}px,${dy}px) scale(.88)`,opacity:0,offset:.33},
-      {transform:`translateX(${direction*b.width*.55}px) scale(.88)`,opacity:0,offset:.34},end
-    ]:[{transform:from,opacity:1},end]
-    return play(article(key),frames,410,'cubic-bezier(.23,.72,.23,1)')
+    let frames=[enter,end]
+    if(a&&a.width&&a.height&&b.width&&b.height){
+      const dx=a.left-b.left+(a.width-b.width)/2,dy=a.top-b.top+(a.height-b.height)/2
+      const from=`translate(${dx}px,${dy}px) scale(${a.width/b.width},${a.height/b.height})`
+      frames=Math.abs(before.indexOf(key)-shown().indexOf(key))>2?
+        [{transform:from,opacity},{transform:from,opacity:0,offset:.25},{...enter,offset:.26},end]:
+        [{transform:from,opacity},end]
+    }
+    return play(article(key),frames,duration,easing)
   })
+  // Account for the different toolbars in the focused and side layouts.
+  const port=$('.financeStill',grid)?.parentElement
+  if(port&&oldPort?.width&&oldPort.height){
+    const start=port.getBoundingClientRect()
+    if(start.width&&start.height){
+      const dx=(oldPort.left-start.left+(oldPort.width-start.width)/2)*port.offsetWidth/start.width
+      const dy=(oldPort.top-start.top+(oldPort.height-start.height)/2)*port.offsetHeight/start.height
+      const transform=`translate(${dx}px,${dy}px) scale(${oldPort.width/start.width},${oldPort.height/start.height})`
+      batch.push(play(port,[{transform},{transform:'none'}],duration,easing))
+    }
+  }
   await Promise.all(batch)
   if(stamp===switching)settle()
+}
+function centreToday(){
+  const today=dayKey()
+  // Set the day before drawing the incoming card, even if Calendar is still loading.
+  const refresh=state.day===today?null:changeDay(today,false)
+  if(shown()[2]!=='day')return Promise.all([refresh,commands['centre-widget']('day')])
+  grid.focus({preventScroll:true})
+  if(state.compact)article('day').scrollIntoView({block:'nearest',behavior:'instant'})
+  return refresh
 }
 function settle(){
   cancelMotion();render()
 }
-function arrange(order){
+function arrange(order,centre=state.prefs.centre){
   cancelMotion();state.focus=null
-  savePrefs({order});render();transition(grid,6)
+  savePrefs({order,centre:order.includes(centre)?centre:order[0]});render();transition(grid,6)
 }
-let drag=null,blockClick=false,wheelDistance=0,wheelLatched=false,wheelTimer
+let drag=null,blockClick=false,wheelDistance=0,wheelTimer,lastStep=-Infinity,lastDirection=0
 function resetDrag(){
+  if(drag?.active)renderers.markets.sync()
   drag=null
   grid.removeAttribute('data-drag')
   grid.style.removeProperty('--pull')
 }
 grid.addEventListener('dragstart',e=>e.preventDefault())
 grid.addEventListener('pointerdown',e=>{
-  if(!e.isPrimary||e.button!==0||suspended||dialog.open||e.target.closest('a,input,select,textarea'))return
-  if(moving)settle()
+  if(!e.isPrimary||e.button!==0||suspended||dialog.open||e.target.closest('a,input,select,textarea,.wxHours'))return
   blockClick=false
   drag={id:e.pointerId,x:e.clientX,y:e.clientY,active:false}
 })
@@ -312,9 +421,18 @@ grid.addEventListener('pointermove',e=>{
     if(Math.abs(dx)<Math.abs(dy)*1.3)return resetDrag()
     if(e.isTrusted)grid.setPointerCapture(e.pointerId)
     drag.active=true;blockClick=true
+    if(!quiet()){
+      const gesture=drag
+      Promise.resolve(renderers.markets.freeze()).then(()=>{
+        if(drag!==gesture||moving||suspended)return
+        renderers.markets.attach()
+        grid.style.setProperty('--pull',gesture.pull)
+      })
+    }
     grid.setAttribute('data-drag','')
   }
-  if(!quiet())grid.style.setProperty('--pull',Math.tanh(dx/180)*90+'px')
+  drag.pull=Math.tanh(dx/180)*90+'px'
+  if(grid.style.getPropertyValue('--pull'))grid.style.setProperty('--pull',drag.pull)
 })
 grid.addEventListener('pointerup',e=>{
   if(!drag||drag.id!==e.pointerId)return
@@ -331,19 +449,25 @@ grid.addEventListener('click',e=>{
   if(blockClick&&e.detail){e.preventDefault();e.stopPropagation();blockClick=false}
 },true)
 grid.addEventListener('wheel',e=>{
-  if(e.ctrlKey||dialog.open||suspended||Math.abs(e.deltaX)<=Math.abs(e.deltaY)*1.35)return
+  if(e.target.closest(".wxHours")||e.ctrlKey||dialog.open||suspended||Math.abs(e.deltaX)<=Math.abs(e.deltaY)*1.35)return
   e.preventDefault()
   clearTimeout(wheelTimer)
-  wheelTimer=setTimeout(()=>{wheelLatched=false;wheelDistance=0},180)
-  if(wheelLatched)return
-  wheelDistance+=e.deltaX*(e.deltaMode===1?16:e.deltaMode===2?grid.clientWidth:1)
-  if(Math.abs(wheelDistance)>=44){
-    wheelLatched=true
-    run(()=>rotate(Math.sign(wheelDistance)))
+  wheelTimer=setTimeout(()=>{lastDirection=wheelDistance=0},150)
+  const delta=e.deltaX*(e.deltaMode===1?16:e.deltaMode===2?grid.clientWidth:1)
+  const direction=Math.sign(delta),now=performance.now()
+  if(Math.sign(wheelDistance)!==direction)wheelDistance=0
+  // Ignore the low-energy tail of a swipe, but allow a deliberate reversal.
+  if(direction===lastDirection&&(now-lastStep<145||Math.abs(delta)<4))return
+  wheelDistance+=delta
+  if(Math.abs(wheelDistance)>=(direction===lastDirection?110:44)){
+    lastStep=now
+    lastDirection=direction
+    wheelDistance=0
+    run(()=>rotate(direction))
   }
 },{passive:false})
 grid.addEventListener('keydown',e=>{
-  if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
+  if(e.target.closest('input,select,textarea,.wxHours')||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!['ArrowLeft','ArrowRight'].includes(e.key))return
   e.preventDefault()
   grid.focus({preventScroll:true})
   run(()=>rotate(e.key==='ArrowRight'?1:-1))
@@ -402,9 +526,11 @@ async function openChatGPT(){
 }
 function settings(){
   modal('settings','Settings',`<div class="list">
+    ${tile('welcome','Quick setup','Appearance, clock and notifications','settings')}
     ${tile('app-options','App and clock',placementName(state.status.placement)+' · '+(state.prefs.seconds?'Seconds on':'Seconds off'),'display')}
     ${tile('playback-options','Media playback',state.status.players?.map(playerName).join(' · ')||'Off · Music and Spotify','player')}
     ${tile('layout','Widgets and motion',state.prefs.order.map(k=>titles[k]).join(' · '),'arrange')}
+    ${tile('stock-settings','Stock','Page zoom and side shortcuts','markets')}
     ${tile('theme','Background',({peak:'Nature',silk:'Silk',contour:'Contour'})[state.prefs.theme],'palette')}
     ${tile('calendars','Apple Calendar',checkedCount()?checkedCount()+' selected':'Select your calendars','day')}
     ${tile('location','Weather',state.weather?.name||'Use your location or choose a city','weather')}
@@ -415,12 +541,28 @@ function settings(){
     ${tile('alerts','Notifications and login',state.status.paused?'Alerts paused':'Background updates','alerts')}
   </div>${actions(state.status.secure.enabled?btn('lock','Lock Now','pill','lock'):'',btn('privacy','About Themisto','bare'))}`)
 }
+function editCycle(change,key){
+  const order=state.prefs.order.slice(),i=order.indexOf(key)
+  if(i<0&&Object.hasOwn(titles,key))order.push(key)
+  else if(change==='hide'&&order.length>1)order.splice(i,1)
+  else if(change==='up'&&i>0)order.splice(i-1,0,...order.splice(i,1))
+  else if(change==='down'&&i>=0&&i<order.length-1)order.splice(i+1,0,...order.splice(i,1))
+  arrange(order)
+  showLayout()
+  const row=$('[data-row="'+key+'"]',dialog)
+  ;(row?.querySelector('[data-do="'+change+'"]:not(:disabled)')||row?.querySelector('button:not(:disabled)'))?.focus()
+}
 function showLayout(){
-  const order=state.prefs.order
-  modal('layout','Widgets and motion',`<p class="hint">Swipe with two fingers or drag sideways to rotate the widgets. You can also focus them and use the arrow keys. Escape restores the positions saved here. Choosing a visible widget swaps positions. Hidden services stay connected.</p>
-  <div class="stack">${order.map((item,i)=>`<label>${['Left','Centre','Right'][i]}<select data-change="slot" data-value="${i}">${Object.keys(titles).map(k=>opt(k,titles[k],k===item)).join('')}</select></label>`).join('')}</div>
+  const {order,centre}=state.prefs
+  const extra=Object.keys(titles).filter(k=>!order.includes(k))
+  const move=(k,action,label,disabled)=>btn(action,label,'pill','',k,
+    `aria-label="${label} ${titles[k]}" ${disabled?'disabled':''}`)
+  modal('layout','Widgets and motion',`<p class="hint">Swipe, drag or use arrow keys to cycle. Escape returns to your starting widget. Hidden services stay connected.</p>
+  <label>Starting widget<select data-change="centre">${order.map(k=>opt(k,titles[k],k===centre)).join('')}</select></label>
+  <div class="stack">${order.map((k,i)=>`<div class="cycleRow" data-row="${k}"><strong>${titles[k]}</strong><div>${move(k,'up','Up',!i)}${move(k,'down','Down',i===order.length-1)}${move(k,'hide','Hide',order.length===1)}</div></div>`).join('')}
+  ${extra.map(k=>`<div class="cycleRow" data-row="${k}">${titles[k]}${move(k,'include','Show',false)}</div>`).join('')}</div>
   <div class="group">
-  ${toggle('showWeather','Weather with schedule',state.prefs.showWeather)}
+  ${toggle('showWeather','Weather beside clock',state.prefs.showWeather)}
   ${toggle('motion','Reduce motion',state.prefs.motion==='reduced')}
   ${toggle('opaque','Increase opacity',state.prefs.opaque)}
   <p class="hint">Themisto also follows your Mac’s accessibility settings.</p></div>
@@ -428,7 +570,7 @@ function showLayout(){
 }
 function themes(){
   modal('theme','Background',`<div class="gallery">${Object.entries({peak:'Nature',silk:'Silk',contour:'Contour'}).map(([id,name])=>`<button type="button" class="themeChoice" aria-pressed="${id===state.prefs.theme}" data-do="pick-theme" data-value="${id}"><span class="swatch"><canvas aria-hidden="true" width="256" height="144"></canvas></span>${name}</button>`).join('')}</div>
-  <p class="hint">Light, darkness and rain reflect the time and local conditions. The same three widgets stay in place.</p>${actions(btn('close','Done','pill primary'))}`,'settings')
+  <p class="hint">Light, darkness and rain reflect the time and local conditions. Your widget order stays the same.</p>${actions(btn('close','Done','pill primary'))}`,'settings')
   $$('.themeChoice').forEach(b=>thumbnail(b.dataset.value,$('canvas',b)))
 }
 function alerts(){
@@ -537,6 +679,7 @@ function privacy(){
   ${subtitle('Private data','Message bodies and chats stay in memory. Only a question you send and recent turns from this chat go to the shortcut. The separate window only receives text you paste yourself.')}
   ${subtitle('Mac controls','Connected players provide track titles and artists while the dashboard is in use. Focus and some displays use your own Shortcuts. Check their actions first.')}
   ${subtitle('Online services','Saved news feeds contact selected publishers or Google News. Open-Meteo receives a city search or rounded coordinates when weather is enabled.')}
+  <p class="hint">After consent, Google Finance receives searches, opened listings and your IP address. Your watchlist stays on this Mac.</p>
   <p class="hint">Themisto v${esc(state.status.version || "preview")} · Build ${esc(state.status.build)} · MIT · ${jump('https://open-meteo.com/','Weather by Open-Meteo')} · ${jump('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0')}</p>`,'settings')
 }
 
@@ -580,12 +723,12 @@ function dateView(){
     <div id="dayRows">${!checkedCount()?'Select a calendar to show events.':state.errors.day?esc(state.errors.day):state.events.map(eventRow).join('')||'No events scheduled.'}</div>
     ${actions(btn('new','Add event','pill primary','plus'),btn('calendars','Calendars'),mac('calendar','Open Calendar'))}`)
 }
-async function changeDay(key){
+async function changeDay(key,open=true){
   if(!key||key<'1900-01-02'||key>'2199-12-30')return
   state.day=key;state.events=[];state.conflicts=[]
   const stamp=screenVersion
   await refreshAgenda()
-  if(stamp===screenVersion)dateView()
+  if(open&&stamp===screenVersion&&state.day===key)dateView()
 }
 let editing=null,pendingChange=null
 const zone=()=>Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -675,9 +818,26 @@ function locationSettings(){
     ${actions(state.status.weather?btn('off-weather','Remove location','bare'):'',current()?btn('forecast','View forecast'):'')}
     <p class="hint">${jump('https://open-meteo.com/','Weather by Open-Meteo')} · ${jump('https://www.geonames.org/','City data by GeoNames')}</p>`,'settings')
 }
+let placeVersion=0
 async function usePlace(id){
+  const request=++placeVersion
   $('#formMessage').textContent=id==='device'?'Checking your location…':'Updating the forecast…'
-  state.weather=await api('weather/place',{id})
+  let data
+  try{data=await api('weather/place',{id})}
+  catch(error){
+    if(request!==placeVersion||suspended||error.name==='AbortError')return
+    // A city can be saved before its first forecast fails. Keep removal available.
+    const status=await api('status')
+    if(request!==placeVersion)return
+    state.status.weather=status.weather
+    state.status.device=status.device
+    state.weather=null
+    render()
+    if(state.screen==='location')locationSettings()
+    throw error
+  }
+  if(request!==placeVersion)return
+  state.weather=id==='off'?null:data
   state.status.weather=id!=='off';state.status.device=id==='device'
   delete state.errors.weather
   render()
@@ -686,9 +846,9 @@ async function usePlace(id){
 function forecast(){
   if(!current())return locationSettings()
   const d=state.weather,w=current(),rain=forecastSlots(d)[0]?.rain
-  modal('forecast',d.name,`<div class="line"><div class="nd-weather">${degree()}</div><div>${forecastKind(w.weather_code,!w.is_day)}<small>Feels like ${temp(w.apparent_temperature)} · ${Math.round(w.wind_speed_10m)} mph</small></div></div>
+  modal('forecast',d.name,`<div class="line"><div class="nd-weather">${degree()}</div><div>${forecastKind(w.weather_code,!w.is_day)}<small>Feels like ${temp(w.apparent_temperature)} · ${readingValue(w.wind_speed_10m,' mph')}</small></div></div>
     ${d.stale||Date.now()-d.updated>3600000?'<p class="note">Showing a saved forecast. Refresh to check current conditions.</p>':''}
-    <div>${hours()}<p class="hint">${rain!=null?rain+'% chance of precipitation in the next hour. ':''}Local forecast time · ${esc(d.timezone)}</p></div>
+    ${weatherDetails(d)}<div>${weatherHours()}<p class="hint">${rain!=null?rain+'% chance of precipitation in the next hour. ':''}Local forecast time · ${esc(d.timezone)}</p></div>
     <div><div class="line"><h3>Seven days</h3><small>Rain · Low / High °C</small></div>${forecastRows()}</div>
     ${actions(btn('location','Change location','pill','location'),btn('refresh-weather','Refresh','pill','refresh'))}
     <p class="hint">Updated ${clock(d.updated)} · ${jump('https://open-meteo.com/','Open-Meteo')} · ${jump('https://creativecommons.org/licenses/by/4.0/','CC BY 4.0')}</p>`)
@@ -772,7 +932,11 @@ async function loadService(key,force=false,explicit=false){
       if(explicit){state.status.mail=true;state.boxes.clear()}
       await Promise.all(accounts.map(a=>loadBox(a,force)))
     }else if(key==='weather'){
-      if(state.status.weather)state.weather=await api('weather',{force})
+      if(state.status.weather){
+        const place=placeVersion
+        const result=await api('weather',{force})
+        if(place===placeVersion&&state.status.weather)state.weather=result
+      }
     }else if(key==='news'){
       const value=await api('news',{force})
       if(currentJob()&&state.status.newsEnabled)state.news=value
@@ -785,10 +949,10 @@ function applySetup(config){
   const previous=state.agenda.calendars.filter(c=>c.selected).map(c=>c.id)
   if(state.agenda.enabled&&!config.agenda.enabled||previous.some(id=>!allowed.includes(id)))clearCalendar()
   if(!config.status.newsEnabled&&(state.status.newsEnabled||state.news))clearNews()
-  state.status=config.status;state.agenda=config.agenda;state.prefs={...defaults,...config.prefs}
+  state.status=config.status;state.agenda=config.agenda;state.prefs=carouselPrefs(config.prefs)
   if(!state.status.mail){state.accounts=[];state.boxes.clear()}
   if(!state.status.weather)state.weather=null
-  if(!state.prefs.order.includes(state.focus))state.focus=null
+  if(state.focus&&!shown().includes(state.focus))state.focus=null
   state.lastSync=Date.now()
 }
 async function refresh(force=false){
@@ -809,9 +973,12 @@ async function change(name,el){
         state.status=await api('secure',{key:value,value:value==='minutes'?Number(el.value):on})
       }finally{
         if(state.screen==='security')security()
+        appearance()
       }
       break
     }
+    case 'stock-zoom':await savePrefs({[value]:Number(el.value)});render();break
+    case 'stock-slot':await setStockSlot(Number(value),el.value);break
     case 'seconds':savePrefs({seconds:on});updateClock();break
     case 'placement':
       el.disabled=true
@@ -819,7 +986,7 @@ async function change(name,el){
       finally{el.value=state.status.placement||'menu';el.disabled=false}
       break
     case 'player':await choosePlayer(value,on,el);break
-    case 'slot':arrange(assign(state.prefs.order,+value,el.value));showLayout();$('[data-value="'+value+'"]',dialog)?.focus();break
+    case 'centre':arrange(state.prefs.order,el.value);break
     case 'showChat':
       savePrefs({showChat:on});render();chatSettings()
       $('[data-change=showChat]',dialog)?.focus({preventScroll:true})
@@ -843,15 +1010,22 @@ async function change(name,el){
   }
 }
 const commands={
+  welcome,'skip-setup':()=>finishWelcome(false),'apply-setup':()=>finishWelcome(true),
+  'welcome-theme':key=>$$('.themeChoice',dialog).forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.value===key))),
   'app-options':appOptions,'playback-options':playbackOptions,quick:openQuick,'dismiss-timer':dismissTimer,
   'tool-tab':openQuick,'time-action':timeAction,'focus-action':focusAction,
   'adjust-level':adjustLevel,'media-action':mediaAction,'retry-player':()=>pollPlayer(true),
   settings,layout:showLayout,theme:themes,alerts,sources:showSources,story:showStory,'all-news':allNews,overview,privacy,
   location:locationSettings,forecast,calendars,date:dateView,'mail-settings':mailSettings,'all-mail':allMail,
-  'chat-settings':chatSettings,close:closeDialog,refresh:()=>refresh(true),
+  'chat-settings':chatSettings,close:dismissDialog,refresh:()=>refresh(true),
   'pick-theme':theme=>{savePrefs({theme});$$('.themeChoice').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.value===theme)))},
-  'reset-layout':()=>{arrange([...defaults.order]);showLayout()},
+  ...Object.fromEntries(['up','down','hide','include'].map(action=>[action,k=>editCycle(action,k)])),
+  'centre-widget':key=>rotate(shown().indexOf(key)<2?-1:1,key),
+  'show-weather':()=>shown()[2]==='weather'?forecast():rotate(1,'weather'),
+  'reset-layout':()=>{arrange(carouselPrefs().order,'day');showLayout()},
   'calendar-connect':()=>updateCalendars('connect',{}),'calendar-disconnect':()=>updateCalendars('disconnect',{}),
+  today:centreToday,
+  'pick-day':key=>changeDay(key,false),
   'go-day':n=>changeDay(+n?moveDay(state.day,+n):dayKey()),
   new:()=>startEdit(null),event:version=>{const e=state.events.find(item=>item.version===version);if(e)startEdit(e);else dateView()},
   remove:confirmRemoval,'cancel-delete':drawEditor,delete:scope=>saveEvent({id:editing.id,original:editing.start,version:editing.version,scope,confirmed:true},true),
@@ -882,16 +1056,22 @@ const commands={
     const {ready}=await api('chat/check')
     output.textContent=ready?'Themisto Chat found. Send a question to test its response.':'Themisto Chat was not found. Check the name and Shortcuts access.'
   },
+  'quick-lock':()=>state.status.secure.enabled?api('lock'):security(),
   external:openChatGPT,mac:app=>api('open',{app}),lock:()=>api('lock'),security,
   'select-providers':()=>selectProviders(true),'clear-providers':()=>selectProviders(false),
   'enable-news':chooseProviders,providers:chooseProviders,'disable-news':()=>setNews([])
 }
 document.addEventListener('click',event=>{
   const el=event.target.closest('[data-do]')
-  if(!el||el.disabled)return
+  if(!el){
+    const side=event.target.closest('article[data-panel]:not([data-col="2"])')
+    if(side&&!event.target.closest('button,a,input,select,textarea'))run(()=>commands['centre-widget'](side.dataset.panel))
+    return
+  }
+  if(el.disabled)return
   const key=el.dataset.do
   if(!Object.hasOwn(commands,key))return
-  const busy=['enable-news','disable-news','calendar-connect','delete','mail-connect','place','device','check-chat','refresh','more-mail','refresh-mail'].includes(key)
+  const busy=['enable-news','disable-news','calendar-connect','delete','mail-connect','place','device','off-weather','check-chat','refresh','more-mail','refresh-mail'].includes(key)
   if(busy)el.disabled=true
   if(dialog.open)$('#formMessage').textContent=''
   run(async()=>{try{await commands[key](el.dataset.value)}finally{if(busy)el.disabled=false}})
@@ -939,14 +1119,15 @@ document.addEventListener('keydown',event=>{
   if(event.isComposing||dialog.open||!state.ready)return
   if(event.key==='Escape'){
     if(!thread.hidden)setChat(false)
-    else if(state.focus)run(()=>rotate(shown().indexOf(state.prefs.order[1])-1))
+    else if(state.focus)run(()=>rotate(-1,state.prefs.centre))
   }
 })
 // Called only by the native window. Keep form controls alive in this view.
 window.themistoPause=()=>{
   suspended=true
   suspendTools()
-  bridgeGeneration++;agendaVersion++;calendarChange++;refreshVersion++;screenVersion++;newsVersion++
+  renderers.markets?.pause?.()
+  placeVersion++;bridgeGeneration++;agendaVersion++;calendarChange++;refreshVersion++;screenVersion++;newsVersion++
   state.pending.clear()
   cancelMotion()
 }
@@ -985,7 +1166,11 @@ window.themistoResume=async()=>{
   return true
 }
 window.themistoContinue=()=>{
+  if(!quiet())$('[data-do=quick-lock] svg')?.animate([
+    {transform:'scale(.72) rotate(-16deg)'},{transform:'scale(1.18) rotate(6deg)'},{transform:'none'}
+  ],{duration:370,easing:'ease-out'})
   resumeTools()
+  renderers.markets.sync?.()
   for(const key of ['weather','news','mail'])run(()=>loadService(key,key==='mail'))
 }
 document.addEventListener('click',e=>{
@@ -1025,13 +1210,15 @@ window.addEventListener('pageshow',e=>{if(e.persisted)tick()})
 async function boot(){
   try{
     const setup=await api('setup')
-    state.ready=true;state.status=setup.status;state.prefs={...defaults,...setup.prefs};state.agenda=setup.agenda
-    $('#controls').innerHTML=circle('refresh','Refresh dashboard','refresh')+circle('settings','Settings','settings')
+    state.ready=true;state.status=setup.status;state.prefs=carouselPrefs(setup.prefs);state.agenda=setup.agenda
+    $('#controls').innerHTML=circle('refresh','Refresh dashboard','refresh')+circle('settings','Settings','settings')+circle('quick-lock','Lock dashboard','unlocked')
     grid.after(chat)
     setupTools(setup)
+    installStocks()
     $('.mast').hidden=grid.hidden=false
     render();state.lastSync=Date.now()
     window.themistoStartup.ready()
+    if(!setup.status.setupDone)welcome()
     run(refreshAgenda)
     for(const key of ['weather','news','mail'])run(()=>loadService(key))
     setInterval(tick,10000)

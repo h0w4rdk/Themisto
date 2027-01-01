@@ -1,4 +1,10 @@
-# Themisto v1.0.0 verification
+# Themisto v2.0.0 verification
+
+## Stable build 22
+
+Run the WebKit fixture in a visible window so macOS continues rendering controls and polling media. Verify the Intel build on hardware as well as checking its deployment target.
+
+Use these manual upgrade checks. Check that an upgrade from v1.0.0 retains saved placement, lock and service choices. Check that a fresh installation needs explicit Stock consent.
 
 ## Reproduce the checks
 

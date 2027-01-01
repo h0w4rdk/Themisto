@@ -10,7 +10,7 @@ Please test only with your own Mac and disposable accounts or the [fictional Web
 
 ## Mac integration boundaries
 
-Only the bundled top-level document can call native services. The Mac side validates operations, player identifiers and level ranges. Playback starts disabled and requires separate choices for Music and Spotify. Native switch synchronisation uses geometry and control state, without transmitting label text. No Accessibility permission, screen capture or system-wide input monitoring is required for these controls.
+Only the bundled top-level document can call native services. The Stock browser has a separate, nonpersistent data store and no access to the dashboard bridge. News and weather requests accept only same-host HTTPS redirects on the original port. The Mac side validates operations, player identifiers and level ranges. Playback starts disabled and requires separate choices for Music and Spotify. Native switch synchronisation uses geometry and control state, without transmitting label text. No Accessibility permission, screen capture or system-wide input monitoring is required for these controls.
 
 Direct brightness uses the private macOS DisplayServices framework. Themisto loads a fixed Apple system path and resolves only its brightness reader and writer. The native code selects an active built-in display and enforces a 5% minimum. The interface may change in future macOS versions and needs review before any App Store submission. Core Audio writes target only the current default output and reject stale device IDs. Neither slider requests administrator access.
 

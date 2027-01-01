@@ -2,7 +2,7 @@
 
 ## Local installations
 
-Public builds use the identifier in `Resources/Info.plist`. A change of identifier can give a build separate preferences, permissions and login item registration. To keep a previous local identifier, put that exact identifier on one line in `.themisto-bundle-id` in the project root before running `./build.sh`. Git ignores this file. It affects only local builds. Quit the earlier build before testing an upgrade with shared preferences. Keep the previous installation and private archives separate.
+The stable app uses `local.h0w4rdk.Themisto` from `Resources/Info.plist`. Quit the previous stable copy before opening an upgrade.
 
 ## Prepare a source release
 
@@ -18,4 +18,4 @@ Start from the current public main branch. Keep development history and working 
 - Verify the repository owner, author identity and visibility. Use the GitHub-provided no-reply address from the author’s settings if account attribution is desired. Review all reachable commits before the first push.
 - Enable [private vulnerability reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configure-for-a-repository) on the public repository and confirm the reporting link is available.
 - Check CI. Finalise the changelog date, rerun preparation on that exact commit and use `vX.Y.Z` only for a stable release. Use the same tag for GitHub Releases and include source build instructions.
-- Distribute only the reviewed source for a source-only release. The local ad hoc build is for development. Before offering a ready-to-run download, validate the target architectures and minimum OS, use Developer ID signing with the required entitlements, and follow [Apple’s notarisation guidance](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). Test the downloaded build on a separate Mac.
+- Record the signing method in both the release notes and download instructions. Verify all CPU slices, check the deployment target and run the window fixture against the packaged app. For Developer ID releases use [Apple’s notarisation guidance](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution). For ad hoc builds, identify the verification warning and checksum before the download. Keep the signing key and local build records private.

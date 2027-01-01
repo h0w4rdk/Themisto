@@ -1,4 +1,4 @@
-export const titles={day:'Schedule',news:'Top stories',mail:'Email Inbox',weather:'Weather',brief:'Overview'}
+export const titles={day:'Schedule',news:'Top stories',mail:'Email Inbox',weather:'Weather',brief:'Overview',markets:'Stock'}
 export const defaults={theme:'peak',motion:'smooth',opaque:false,showWeather:true,showChat:true,seconds:true,order:['news','day','mail']}
 export const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 export function link(value) {
@@ -7,22 +7,6 @@ export function link(value) {
     if(['https:','http:'].includes(url.protocol)&&!url.username&&!url.password)return esc(url.href)
   }catch{}
   return '#'
-}
-export function swap(order,from,to){
-  const copy=order.slice()
-  if(from<0||to<0||from>2||to>2)return copy
-  ;[copy[from],copy[to]]=[copy[to],copy[from]]
-  return copy
-}
-export function layout(order,focus){
-  const index=order.indexOf(focus)
-  if(index<0)return [...order]
-  return order.map((_,i)=>order[(index+i+order.length-1)%order.length])
-}
-export function assign(order,index,key){
-  if(!Object.hasOwn(titles,key)||index<0||index>2)return [...order]
-  if(order.includes(key))return swap(order,order.indexOf(key),index)
-  return order.map((item,i)=>i===index?key:item)
 }
 export function dayKey(value=Date.now()){
   const d=new Date(value)
@@ -35,6 +19,11 @@ export function moveDay(key,delta){
 }
 const pad=n=>String(n).padStart(2,'0')
 export const clock=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())}
+const weekday=new Intl.DateTimeFormat('en-GB',{weekday:'short'})
+export function dashboardDate(ms){
+  const date=new Date(ms)
+  return weekday.format(date)+' '+date.getDate()
+}
 export const liveClock=ms=>clock(ms)+':'+pad(new Date(ms).getSeconds())
 export const fullDate=ms=>new Date(ms).toLocaleDateString('en-GB',{weekday:'long',month:'long',day:'numeric'})
 export const shortDate=ms=>new Date(ms).toLocaleDateString('en-GB',{day:'numeric',month:'short'})
@@ -64,12 +53,12 @@ export function forecastKind(code,night=false) {
   if(code>0)return 'Partly cloudy'
   return night?'Clear':'Sunny'
 }
-export function forecastSlots(data,now=Date.now()){
+export function forecastSlots(data,now=Date.now(),limit=5){
   if(!data?.hourly?.time)return []
   return data.hourly.time.map((seconds,i)=>({
     label:new Date(seconds*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:data.timezone}),
-    ms:seconds*1000,temp:data.hourly.temperature_2m[i],rain:data.hourly.precipitation_probability[i]
-  })).filter(row=>row.ms>now).slice(0,5)
+    ms:seconds*1000,temp:data.hourly.temperature_2m?.[i],rain:data.hourly.precipitation_probability?.[i],code:data.hourly.weather_code?.[i],night:data.hourly.is_day?.[i]===0
+  })).filter(row=>row.ms>now).slice(0,limit)
 }
 export function todayOnly(stories){
   return stories.filter(item=>dayKey(item.time)===dayKey())
@@ -95,4 +84,27 @@ export function toolTime(ms,hundredths=false){
   const total=Math.max(0,hundredths?Math.floor(ms/1000):Math.ceil(ms/1000))
   const h=Math.floor(total/3600),m=Math.floor(total/60)%60
   return (h?pad(h)+':':'')+pad(m)+':'+pad(total%60)+(hundredths?'.'+pad(Math.floor(ms/10)%100):'')
+}
+
+// Add new widgets once when upgrading, preserving previous visibility choices.
+export function carouselPrefs(raw={}){
+  const prefs={...defaults,...raw}
+  const order=[...new Set((Array.isArray(prefs.order)?prefs.order:[]).filter(k=>Object.hasOwn(titles,k)))]
+  if(!order.length)order.push(...defaults.order)
+  const centre=order.includes(raw.centre)?raw.centre:order[1]||order[0]
+  if(!raw.carouselVersion&&!order.includes('weather'))order.push('weather')
+  if(raw.carouselVersion!==3&&!order.includes('markets'))order.push('markets')
+  const watch=raw.financeVersion===1&&Array.isArray(raw.watch)?raw.watch:[]
+  return {...prefs,order,centre,watch,financeVersion:1,financeConsent:raw.financeVersion===1&&raw.financeConsent===true,carouselVersion:3}
+}
+export function windowCards({order,centre},focus,from){
+  let cycle=order
+  if((focus==='weather'||focus==='day')&&!order.includes(focus)){
+    cycle=order.slice()
+    cycle.splice(order.indexOf(order.includes(from)?from:centre)+1,0,focus)
+  }
+  const key=cycle.includes(focus)?focus:centre
+  const i=cycle.indexOf(key),n=cycle.length
+  const at=offset=>cycle[(i+offset+n)%n]
+  return [n>=5?at(-2):null,n>=3?at(-1):null,key,n>=2?at(1):null,n>=4?at(2):null]
 }

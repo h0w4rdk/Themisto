@@ -8,5 +8,5 @@ bash Tools/bundle-web.sh > .build/themisto.js
 node --check .build/themisto.js
 node --test Tests/*.test.mjs
 minimum=$(plutil -extract LSMinimumSystemVersion raw Resources/Info.plist)
-swiftc -target "$(uname -m)-apple-macosx$minimum" -parse-as-library -swift-version 5 -module-cache-path .build/Modules Sources/{Support,Privacy,Agenda,Forecast,Headlines,Bridges,MacTools,MediaPlayers}.swift Tests/Native.swift -o .build/checks
+swiftc -target "$(uname -m)-apple-macosx$minimum" -parse-as-library -swift-version 5 -module-cache-path .build/Modules Sources/{Support,Privacy,Agenda,Forecast,Markets,Headlines,Bridges,MacTools,MediaPlayers}.swift Tests/Native.swift -o .build/checks
 .build/checks "$@"

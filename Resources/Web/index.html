@@ -15,7 +15,12 @@
     <canvas class="nd-art" aria-hidden="true" width="2048" height="1152"></canvas>
     <div class="nd-rain" aria-hidden="true"></div>
     <div class="mast" hidden>
-      <div id="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 1 2.4 8.6L23 12l-8.6 2.4L12 23l-2.4-8.6L1 12l8.6-2.4Z"/><path d="M12 1v22M1 12h22"/></svg>Themisto</div>
+      <div class="identity"><div id="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 1 2.4 8.6L23 12l-8.6 2.4L12 23l-2.4-8.6L1 12l8.6-2.4Z"/><path d="M12 1v22M1 12h22"/></svg>Themisto</div></div>
+      <div class="dashboardClock">
+        <button id="today" type="button" data-do="today"></button>
+        <time id="localTime"><span></span><span class="seconds"></span></time>
+        <button id="topWeather" type="button"></button>
+      </div>
       <nav aria-label="Dashboard controls" id="controls"></nav>
     </div>
     <section id="startup" class="glass">

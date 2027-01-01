@@ -77,8 +77,6 @@ const view={node:document.querySelector('.nd'),canvas:document.querySelector('.n
         const x=rnd()*W,y=365+rnd()*218;
         box(i%2?"#f8fcff2b":"#16395d1a",x,y,rnd()*38+3,.3+rnd()*.7)
       }
-      const bank=new Path2D("M0 335 Q185 424 369 440 Q198 457 0 449Z M1024 319Q826 410 666 420Q877 431 1024 421Z");
-      fill(bank,hills[4]);
       ridge(5,x=>416+174*Math.sin(x*.004-.38)+22*Math.sin(x*.009)+57*(x/W),.8,28);
       ridge(6,x=>489+162*Math.sin(x*.0035-.2)+23*Math.sin(x*.009),.55,54);
       for(let i=0;i<32;i++){

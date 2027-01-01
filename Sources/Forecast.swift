@@ -80,6 +80,7 @@ struct Place:Codable {
         guard let l=locations.last,l.horizontalAccuracy>=0,abs(l.timestamp.timeIntervalSinceNow)<900 else { return }
         Task { @MainActor in
             guard self.completion != nil else {return}
+            guard self.canLocate else { self.complete(.failure(CancellationError())); return }
             self.complete(.success(Place("Current location",l.coordinate.latitude,l.coordinate.longitude)))
         }
     }
@@ -103,11 +104,14 @@ struct Place:Codable {
     }
     func choose(_ id:String) async throws -> Object {
         if id == "device" {
+            let ticket=generation
             let result=try await locate()
+            guard generation==ticket,canLocate else { throw CancellationError() }
             reset(); devicePlace=result
             defaults.set(true,forKey:"weather.device"); defaults.removeObject(forKey:"weather.manual")
         } else {
             guard id=="off" || choices[id] != nil else { throw Problem("Search again for this city.") }
+            if completion != nil { complete(.failure(CancellationError())) }
             reset(); devicePlace=nil
             defaults.set(false,forKey:"weather.device")
             if let city=choices[id] { defaults.set(try JSONEncoder().encode(city),forKey:"weather.manual") }
@@ -117,9 +121,9 @@ struct Place:Codable {
     }
     static func fetch(_ place:Place) async throws -> Object {
         let params=["latitude":String(place.latitude),"longitude":String(place.longitude),
-                    "current":"temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m",
-                    "hourly":"temperature_2m,weather_code,precipitation_probability",
-                    "daily":"weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max",
+                    "current":"temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,relative_humidity_2m,visibility",
+                    "hourly":"temperature_2m,weather_code,is_day,precipitation_probability",
+                    "daily":"weather_code,temperature_2m_min,temperature_2m_max,precipitation_probability_max,uv_index_max,sunrise,sunset",
                     "timezone":"auto","timeformat":"unixtime","forecast_days":"7","wind_speed_unit":"mph"]
         var result=try await PublicData.json("https://api.open-meteo.com/v1/forecast",params)
         guard let current=result["current"] as? Object, current["temperature_2m"] is NSNumber,
@@ -156,6 +160,7 @@ struct Place:Codable {
             guard original==generation else {throw CancellationError()}
             response=data; return data
         } catch {
+            guard original==generation else { throw CancellationError() }
             if !response.isEmpty { response["stale"]=true; return response }
             throw (error as? Problem) ?? Problem("The forecast is unavailable. Check your connection or choose a city.")
         }

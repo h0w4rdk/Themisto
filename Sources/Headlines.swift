@@ -1,10 +1,11 @@
 import Foundation
 
-// Keep a selected feed from silently redirecting the request to another provider.
+// Keep feed selections, city searches and coordinates with the chosen HTTPS provider.
 final class FeedRedirects: NSObject, URLSessionTaskDelegate {
     static func permits(_ source: URL?, _ destination: URL?) -> Bool {
         guard let host = source?.host, let destination else { return false }
-        return destination.scheme == "https" && host == destination.host &&
+        return source?.scheme == "https" && destination.scheme == "https" && host == destination.host &&
+            destination.user == nil && destination.password == nil &&
             (source?.port ?? 443) == (destination.port ?? 443)
     }
 
@@ -25,9 +26,9 @@ enum PublicData {
         c.httpAdditionalHeaders = ["User-Agent":"Themisto/\(appVersion) (macOS; private feed reader)"]
         return URLSession(configuration:c)
     }()
-    static func get(_ url:URL, feed:Bool = false) async throws -> Data {
+    static func get(_ url:URL) async throws -> Data {
         try Task.checkCancellation()
-        let (data,response) = try await session.data(from:url, delegate:feed ? FeedRedirects() : nil)
+        let (data,response) = try await session.data(from:url, delegate:FeedRedirects())
         guard let http = response as? HTTPURLResponse, http.statusCode == 200,
               http.url?.scheme == "https", data.count < 5_000_000 else { throw Problem("No response from this provider.") }
         return data
@@ -211,7 +212,7 @@ enum Ranking {
     private(set) var generation = 0
 
     init(selected: Set<String> = [], load: @escaping Loader = { feed in
-        guard let data = try? await PublicData.get(URL(string:feed.address)!,feed:true), !Task.isCancelled else { return [] }
+        guard let data = try? await PublicData.get(URL(string:feed.address)!), !Task.isCancelled else { return [] }
         return FeedReader(feed).read(data)
     }) {
         self.selected = selected.intersection(Publisher.feeds.map(\.name))

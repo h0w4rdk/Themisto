@@ -20,3 +20,7 @@ Publishers retain rights in their content. The app groups headlines locally and 
 ## Integrations
 
 Apple frameworks, Mail, Calendar, Shortcuts, Apple Music, Spotify and ChatGPT are separate products and services. Their own terms apply. The project does not include a model, a ChatGPT subscription or an Apple Shortcut. The playback integration uses the desktop players’ scripting interfaces. No tracks, cover art or player SDKs are bundled. The dashboard screenshot uses sample data and invented stories.
+
+## Google Finance
+
+Themisto opens the original [Google Finance](https://www.google.com/finance/) site in an isolated browser after consent. Google and its providers control availability, coverage, delays and data rights. The MIT licence covers no third-party data. Read the [Google Finance disclaimer](https://www.google.com/googlefinance/disclaimer/) and [Google brand guidance](https://about.google/brand-resource-center/guidance/). No affiliation or endorsement is claimed. The app uses an in-memory page image during carousel transitions. The watchlist stores ticker and exchange identifiers locally.

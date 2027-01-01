@@ -1,6 +1,12 @@
-# Using Themisto v1.0.0
+# Using Themisto v2.0.0
 
-Quit the previous build before upgrading. Open the app in Finder. Closing the dashboard clears drafts and leaves Themisto running.
+Open **Themisto** in Finder. Stable v1.0.0 settings and Secure Lock carry over. Closing the dashboard clears drafts and leaves the app running.
+
+## Quick setup
+
+On first launch, choose a background, starting widget, Dock or menu bar placement, clock seconds and motion. Notification and login switches start off. Enable only the alerts you want, then choose **Open dashboard**. A macOS notification prompt may appear. If permission is declined, the other settings still apply. Move Themisto to Applications before enabling login.
+
+**Skip for now** keeps the defaults. Reopen **Settings → Quick setup** whenever you like. Connect Calendar and Weather separately to supply data for their alerts. Major news alerts become available after choosing news sources. Enable Secure Lock separately if you use it.
 
 ## App and clock
 
@@ -30,7 +36,7 @@ If access fails, check **System Settings → Privacy & Security → Automation**
 
 ## News and providers
 
-News starts off on a fresh install. New providers stay unchecked. A visible widget or a previous alert setting grants no access. Choose **Enable News** in Top stories or **Settings → News → Enable News**. The picker is local. Choose from 27 providers grouped under UK, US, Asia, World, Finance, Sports and Technology. The first time you enable News, every box is empty. **Select all** and **Clear all** affect all seven groups. The counter shows the total selected and how many use Google News. Requests begin only when you choose **Save and fetch** with at least one provider selected. Cancel to leave News off.
+News starts off on a fresh install. Previously confirmed selections from stable v1.0.0 carry over. New providers stay unchecked. A visible widget or a previous alert setting grants no access. Choose **Enable News** in Top stories or **Settings → News → Enable News**. The picker is local. Choose from 27 providers grouped under UK, US, Asia, World, Finance, Sports and Technology. The first time you enable News, every box is empty. **Select all** and **Clear all** affect all seven groups. The counter shows the total selected and how many use Google News. Requests begin only when you choose **Save and fetch** with at least one provider selected. Cancel to leave News off.
 
 **Settings → News → Choose providers** shows saved selections. They continue to apply until you save changes. Requests to Google News are used only for the feeds marked **Via Google News**. Choose only **Direct feed** options to avoid Google News feed requests. Opening an article separately visits its website. **Turn off News** cancels pending loads, clears stories, forgets the list and disables news alerts. Enabling again starts with an empty selection.
 
@@ -53,9 +59,25 @@ Secure Lock protects the dashboard only. Enabled alerts continue, preferences re
 
 ## Using the widgets
 
-Swipe left with two fingers on a trackpad or drag sideways to the left. The centre card moves left, the right card takes centre and the left card wraps to the right. Reverse the gesture to go back. With keyboard focus on the widgets, press Right to centre the next widget or Left for the previous one. Escape closes an open chat first, then restores the saved layout.
+Swipe left with two fingers on a trackpad or drag sideways to the left. The next card moves into the centre. The cycle wraps after the last enabled card. Reverse the gesture to go back. With keyboard focus on the widgets, press Right to centre the next widget or Left for the previous one. Escape closes an open chat first, then restores the saved layout.
 
-**Settings → Widgets and motion** saves three positions from Schedule, Top stories, Email Inbox, Weather and Overview. Selecting an existing widget swaps its saved position. This screen also controls reduced motion, opacity and weather on the schedule. **Settings → Background** offers Nature, Silk and Contour. Nature keeps the landscape previously called Peak District. The clock shows seconds by default.
+**Settings → Widgets and motion** lets you show, hide and reorder Schedule, Top stories, Email Inbox, Weather, Stock and Overview. Choose a starting widget and keep at least one enabled. The dashboard displays up to five enabled cards. On wide windows they form a row. On smaller windows the side cards stack. Click a side title to bring that widget to the centre. With six enabled, rotate to reach the remaining card. This screen also controls reduced motion, opacity and weather beside the clock. **Settings → Background** offers Nature, Silk and Contour. Nature keeps the landscape previously called Peak District. The clock shows seconds by default.
+
+The date and time above the widgets follow your Mac’s clock. Click the date to centre Schedule on today. If Schedule is hidden, it appears for one visit without changing the saved layout. Choose a weekday to browse that day’s events. Click the heading inside Schedule for the full day view.
+
+**Stock** starts with an empty watchlist on upgrade from v1.0.0. Centre Stock, choose **Add stock** and review the Google Finance connection prompt. Search by ticker in Google Finance, select a result and check the name and exchange. Click the bookmark icon (**Save this listing**) at the top right and confirm the ticker and exchange. You can save more than four listings on your Mac. Use **Watchlist** to add, switch or remove listings and disconnect Google Finance.
+
+**Settings → Stock** controls widget zoom (50%) and expanded zoom (85%) separately. Both range from 35% to 125%. The side view uses widget zoom. During a carousel move, a temporary image of the page scales with the card. The live browser fades back in when the card settles. After you open Stock, its page stays connected as you rotate through the carousel. Locking, disconnecting, hiding Stock in Settings or closing the window ends that session.
+
+The first four saved listings become shortcuts in order. Use the shortcut menus to replace or swap them. Matching ticker labels can represent different exchanges. Hover to check the exchange, or see it in Settings. **Restore first added** returns to automatic order.
+
+Click a side ticker to centre Stock. The same shortcuts sit at the lower left of the focused card. Use the circular controls at the top right to reload, save or expand the page. Returning to Stock opens the last saved selection after consent. **Expand** gives the original page more space. Closing the panel returns to the card. Market coverage, currency, delays and trading hours depend on Google and the exchange. The app does not compute prices or guarantee real-time data.
+
+For loading or verification issues, click the reload icon or **Open in Browser ↗**. Your browser may be signed in. Only supported Google Finance quote links can be saved. Keep any sign-in outside the dashboard.
+
+**Locked view** shows the date, clock and **Unlock** over the same full-resolution artwork as the dashboard. The open padlock at the top right opens Secure Lock setup if needed. Once enabled, click it to lock immediately. Click the closed padlock or **Unlock** to authenticate. Locking closes the separate market browser. Use macOS authentication to return. Cancelling leaves the dashboard covered.
+
+Click the temperature to the right of the clock to centre Weather from any widget. Click it again for more details. If you have no location, choose **Set city** to get started. When Weather is hidden, it stays for one visit. Navigate away to resume your usual cycle. Scroll horizontally through the next 24 hours and compare the daily rain chances and temperature ranges. Choose **More details** for visibility, peak UV, sunrise, sunset and refresh. A dash means the reading is unavailable. The forecast uses the city’s time zone.
 
 Hiding a widget changes the layout only. Connected services can still refresh. Disconnect Mail or Calendar, remove the location or turn off News in Settings to stop those services. Filtering the inbox changes which messages are visible. It leaves all connected accounts available for refresh.
 
@@ -65,8 +87,8 @@ The briefing and headline ranking run locally. The [provider list](../THIRD_PART
 
 The Mac window loads the bundled website with a private WebKit data store. Only the bundled main page can call the Mac services directly. If startup stalls for 12 seconds, choose **Try again**. If that fails, quit Themisto in the menu bar and reopen it from Applications.
 
-The dashboard keeps settings in the macOS defaults domain local.h0w4rdk.Themisto. It does not save email bodies or chats. Calendar edits sync through the selected account. Your browser, providers and Apple services have their own retention rules. Forecast and news calls share in-memory caches. No private calendar or email content is added to chat automatically. Notifications use generic descriptions.
+The dashboard keeps settings in the macOS defaults domain `local.h0w4rdk.Themisto`. It does not save email bodies or chats. Calendar edits sync through the selected account. Your browser, providers and Apple services have their own retention rules. Forecast and news calls share in-memory caches. No private calendar or email content is added to chat automatically. Notifications use generic descriptions.
 
 ## Disable or uninstall
 
-Turn off **Start Themisto when I log in**, then choose **Quit Themisto** from the menu bar star or the application menu. Move the installed copy of Themisto.app to the Bin. For the default public build only, you can permanently clear local preferences with `defaults delete local.h0w4rdk.Themisto` after quitting. Remove Themisto Chat separately in Shortcuts if you created it solely for this dashboard. To revoke permissions, use System Settings → Privacy & Security. Uninstalling Themisto leaves Apple Mail, mail accounts, calendars and their data intact.
+Turn off **Start Themisto when I log in**, then choose **Quit Themisto** from the menu bar star or the application menu. Move the installed copy of **Themisto.app** to the Bin. You can permanently clear the stable preferences with `defaults delete local.h0w4rdk.Themisto` after quitting. Remove Themisto Chat separately in Shortcuts if you created it solely for this dashboard. To revoke permissions, use System Settings → Privacy & Security. Uninstalling Themisto leaves Apple Mail, mail accounts, calendars and their data intact.

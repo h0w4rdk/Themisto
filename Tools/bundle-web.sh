@@ -8,6 +8,6 @@ sed 's/^export //' Resources/Web/core.js
 echo ';const {backdrop,thumbnail}=(() => {'
 sed 's/^export //' Resources/Web/scene.js
 echo ';return {backdrop,thumbnail} })();'
-cat Resources/Web/dashboard-tools.js
+cat Resources/Web/{dashboard-tools,welcome,stock}.js
 sed '/^import /d' Resources/Web/app.js
 echo '})();'

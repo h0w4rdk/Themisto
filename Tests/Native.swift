@@ -46,6 +46,9 @@ actor FeedProbe {
         let store=UserDefaults(suiteName:suite)!
         defer { store.removePersistentDomain(forName:suite) }
         let start=ContinuousClock.now
+        check(Listing.key(URL(string:"https://www.google.com/finance/quote/F%3ANYSE?hl=en"))=="F:NYSE","canonical listing")
+        check(Listing.valid("BRK.B:NYSE") && Listing.valid("MOTHERSON:NSE") && Listing.valid(".INX:INDEXSP"),"variable ticker lengths")
+        check(!Listing.valid("AAL") && !Listing.valid("AAL:LON/extra") && Listing.key(URL(string:"https://example.org/finance/quote/AAL:LON"))==nil,"reject ambiguous or foreign links")
         var timer=TimeTool(countdown:true), watch=TimeTool(countdown:false)
         check((try? timer.update("start",seconds:86400,at:start))==nil,"reject overlong timer")
         try timer.update("start",seconds:3,at:start)
@@ -128,6 +131,8 @@ actor FeedProbe {
         check(FeedRedirects.permits(source,URL(string:"https://example.org/moved")),"same host redirect")
         check(!FeedRedirects.permits(source,URL(string:"https://example.com/")),"no redirect to unselected host")
         check(!FeedRedirects.permits(source,URL(string:"http://example.org/")),"no insecure redirect")
+        check(!FeedRedirects.permits(source,URL(string:"https://example.org:8443/")),"no port changes for weather or news")
+        check(!FeedRedirects.permits(source,URL(string:"https://user@example.org/")),"no credentials in redirects")
         let probe=FeedProbe()
         let desk=NewsDesk { await probe.read($0) }
         check(Set(Publisher.feeds.map(\.name)).count == Publisher.feeds.count,"unique consent keys")
@@ -206,6 +211,10 @@ actor FeedProbe {
         check((try? options.changing(["key":"minutes","value":0]))==nil,"reject invalid duration")
         store.set(try JSONEncoder().encode(options),forKey:"secureLock")
         check(LockGate(LockOptions.read(store)).locked,"new process starts locked")
+        options.minutes=Int.max
+        store.set(try JSONEncoder().encode(options),forKey:"secureLock")
+        let recovered=LockOptions.read(store)
+        check(recovered.enabled && recovered.minutes==5,"invalid idle time recovers locked without arithmetic overflow")
         let a:Object=["start":100,"end":170]
         check(conflicts([a,["start":169,"end":300]]).count==1,"intersection")
         check(conflicts([a,["start":170,"end":200]]).isEmpty,"boundary")

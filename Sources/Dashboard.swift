@@ -15,8 +15,10 @@ import WebKit
     private var reloadNeeded = false
     private var restoring = false
     private(set) var covered = false
-    private let cover = NSView()
-    private let unlock = NSButton(title:"Unlock Themisto", target:nil, action:nil)
+    private let cover = LockedView(frame:.zero)
+    private let finance=FinanceBrowser()
+    private var consent=false
+    private var unlock:NSButton {cover.unlock}
     var onUnlock: (() -> Void)?
     var onActivity: (() -> Void)?
     private var input: Any?
@@ -43,12 +45,13 @@ import WebKit
         window.isRestorable = false
         window.contentView = web
         web.focusRingType = .none // Keyboard focus is drawn on individual dashboard controls.
+        cover.corner.target=self
+        cover.corner.action = #selector(requestUnlock)
         unlock.target = self
         unlock.action = #selector(requestUnlock)
-        unlock.translatesAutoresizingMaskIntoConstraints = false
-        cover.addSubview(unlock)
-        NSLayoutConstraint.activate([unlock.centerXAnchor.constraint(equalTo:cover.centerXAnchor),
-                                     unlock.centerYAnchor.constraint(equalTo:cover.centerYAnchor)])
+        finance.changed={ [weak self] _ in
+            self?.web.evaluateJavaScript("window.financeFailed?.()", completionHandler:nil)
+        }
         input = NSEvent.addLocalMonitorForEvents(matching:[.keyDown,.leftMouseDown,.rightMouseDown,.otherMouseDown,.scrollWheel,.leftMouseDragged]) { [weak self] event in
             if let self, event.window === self.window, !self.covered { self.onActivity?() }
             return event
@@ -73,6 +76,7 @@ import WebKit
     func shield() {
         generation += 1
         covered = true
+        finance.close()
         clearSwitches()
         restoring = false
         window.makeFirstResponder(nil)
@@ -81,6 +85,7 @@ import WebKit
         window.contentView = cover
         window.makeFirstResponder(unlock)
         window.displayIfNeeded()
+        cover.animateLock()
         web.evaluateJavaScript("window.themistoPause?.()", completionHandler:nil)
     }
 
@@ -116,6 +121,7 @@ import WebKit
 
     func windowWillClose(_ notification: Notification) {
         closed = true
+        finance.close()
         clearSwitches()
         generation += 1
         if let input { NSEvent.removeMonitor(input) }
@@ -194,6 +200,26 @@ import WebKit
             replyHandler(nil, "Reopen Themisto.")
             return
         }
+        if action == "wallpaper" {
+            cover.updateWallpaper(data.string("image"),reduce:data.bool("reduce"))
+            replyHandler(Object(),nil)
+            return
+        }
+        if action == "finance" {
+            switch data.string("operation") {
+            case "close":finance.close()
+            case "hide":finance.hide()
+            case "show" where consent:finance.show(data,in:web)
+            case "snapshot" where consent:
+                finance.snapshot { image in replyHandler(["image":image],nil) }
+                return
+            case "external" where consent:finance.external()
+            case "current" where consent:replyHandler(["key":finance.current ?? ""],nil);return
+            default:replyHandler(nil,"Review Stock consent.");return
+            }
+            replyHandler(Object(),nil)
+            return
+        }
         if action == "switches" {
             replyHandler(["native":layoutSwitches(data)],nil)
             return
@@ -210,6 +236,11 @@ import WebKit
                 var result = try await handle(action, data)
                 if closed || generation != ticket { replyHandler(nil, "Dashboard closed.") }
                 else {
+                    if action=="setup" || action=="settings" {
+                        let prefs=action=="settings" ? data : (result["prefs"] as? Object ?? [:])
+                        consent=prefs.bool("financeConsent")
+                        if !consent {finance.close()}
+                    }
                     if action == "setup" {
                         loaded = true
                         if #available(macOS 26.0,*) {result["nativeSwitches"]=true}
@@ -240,6 +271,7 @@ import WebKit
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard !closed else { return }
+        finance.close()
         loaded = false
         clearSwitches()
         if covered { reloadNeeded = true; return }

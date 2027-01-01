@@ -3,35 +3,56 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import vm from 'node:vm'
 import {checkEntry} from '../Tools/check-source.mjs'
-import {defaults,layout,assign,esc,link,clock,liveClock,toolTime,eventRange,forecastKind,forecastSlots,dayKey,moveDay,upcoming,sender,rowsFor,todayOnly} from '../Resources/Web/core.js'
+import {defaults,carouselPrefs,windowCards,esc,link,clock,liveClock,dashboardDate,toolTime,eventRange,forecastKind,forecastSlots,dayKey,moveDay,upcoming,sender,rowsFor,todayOnly} from '../Resources/Web/core.js'
 const order=defaults.order
-test('Temporary rotations and reset leave saved order untouched',()=>{
-  assert.deepEqual(layout(order,'mail'),['day','mail','news'])
-  assert.deepEqual(layout(order,'news'),['mail','news','day'])
-  assert.deepEqual(layout(order,null),['news','day','mail'])
-  assert.deepEqual(order,['news','day','mail'])
-})
-test('Three swipes return to the original layout in either direction',()=>{
-  for(const start of [order,['brief','weather','mail']]){
-    for(const side of [0,2]){
-      let view=start
-      for(let i=0;i<3;i++)view=layout(start,view[side])
-      assert.deepEqual(view,start)
-    }
-    assert.deepEqual(layout(start,'unknown'),start)
+test('All 60 legacy layouts preserve the starting cards and include Weather once',()=>{
+  const keys=[...order,'weather','brief']
+  for(const a of keys)for(const b of keys)for(const c of keys){
+    if(new Set([a,b,c]).size!==3)continue
+    const p=carouselPrefs({order:[a,b,c]})
+    assert.deepEqual(windowCards(p).slice(1,4),[a,b,c])
+    assert.equal(p.order.filter(k=>k==='weather').length,1)
+    assert.deepEqual(carouselPrefs(p),p)
   }
+})
+test('Rotating either direction wraps once and never duplicates cards',()=>{
+  for(let n=1;n<=6;n++){
+    const order=['day','weather','news','brief','mail','markets'].slice(0,n)
+    const prefs=carouselPrefs({order,centre:'day',carouselVersion:3})
+    for(const side of [1,3]){
+      let view=windowCards(prefs)
+      const seen=new Set()
+      for(let i=0;i<n;i++){
+        seen.add(view[2])
+        assert.equal(new Set(view.filter(Boolean)).size,Math.min(n,5))
+        view=windowCards(prefs,view[side]||view[3])
+      }
+      assert.equal(seen.size,n)
+      assert.deepEqual(view,windowCards(prefs))
+    }
+  }
+})
+test('Temporary weather visit survives refresh but leaves saved order alone',()=>{
+  const p=carouselPrefs(carouselPrefs({order,carouselVersion:3}))
+  assert.deepEqual(windowCards(p,'weather').slice(1,4),['day','weather','mail'])
+  assert.deepEqual(windowCards(p,'mail').slice(1,4),['day','mail','news'])
+  assert.deepEqual(p.order,order)
+  assert.deepEqual(windowCards(p).slice(1,4),order)
 })
 test('Only the live dashboard clock includes seconds',()=>{
   const instant=new Date(2026,3,8,9,7,3)
   assert.equal(liveClock(instant),'09:07:03')
   assert.equal(clock(instant),'09:07')
 })
-test('All moves keep three different widgets',()=>{
-  for(const item of [...order,'weather','brief'])for(const index of [0,1,2]){
-    const result=assign(order,index,item)
-    assert.equal(result[index],item);assert.equal(new Set(result).size,3)
-  }
-  assert.deepEqual(assign(order,2,'unknown'),order)
+test('Invalid IDs, duplicates and missing centre recover deterministically',()=>{
+  const p=carouselPrefs({order:['mail','mail','invalid'],centre:'day',carouselVersion:3})
+  assert.deepEqual(windowCards(p),[null,null,'mail',null,null])
+})
+test('Extended hourly view accepts missing optional data',()=>{
+  const data={timezone:'Etc/UTC',hourly:{time:Array.from({length:32},(_,i)=>3600*i)}}
+  assert.equal(forecastSlots(data,0,24).length,24)
+  assert.equal(forecastSlots(data,0).length,5)
+  assert.equal(forecastSlots(data,0)[0].rain,undefined)
 })
 test('Local dates, leap days and daylight saving',()=>{
   assert.equal(moveDay('2024-02-28',1),'2024-02-29')
@@ -136,4 +157,37 @@ test('App icon uses the dashboard star and cross on the original gradient',()=>{
   assert.equal(paths(source).length,2)
   assert.deepEqual(paths(icon),paths(source))
   assert.match(icon,/fill="url\(#g\)"/)
+})
+
+test('Five default cards, with a one-time upgrade and local watchlist choices',()=>{
+  assert.deepEqual(windowCards(carouselPrefs()),['markets','news','day','mail','weather'])
+  assert.deepEqual(carouselPrefs({watch:['OLD']}).watch,[])
+  assert.deepEqual(carouselPrefs({stockEnabled:true,watch:['BARC']}).watch,[])
+  assert.deepEqual(carouselPrefs({financeVersion:1,watch:['F:NYSE']}).watch,['F:NYSE'])
+  const migrated=carouselPrefs({order:['day'],carouselVersion:2})
+  assert.deepEqual(migrated.order,['day','markets'])
+  const changed=carouselPrefs({...migrated,order:['day'],watch:[]})
+  assert.deepEqual(changed.order,['day'])
+  assert.deepEqual(changed.watch,[])
+})
+
+test('Header shows the local weekday and unpadded day through midnight',()=>{
+  assert.equal(dashboardDate(new Date(2026,11,31,23,59)), 'Thu 31')
+  assert.equal(dashboardDate(new Date(2027,0,1,0,0)), 'Fri 1')
+})
+test('Header Weather can temporarily follow any widget, even with Schedule hidden',()=>{
+  const p=carouselPrefs({order:['news','markets','mail'],centre:'mail',carouselVersion:3})
+  assert.deepEqual(windowCards(p,'weather','markets').slice(1,4),['markets','weather','mail'])
+  assert.deepEqual(windowCards(p,'markets').filter(Boolean),['news','markets','mail'])
+  const solo={order:['markets'],centre:'markets'}
+  assert.deepEqual(windowCards(solo,'weather','markets'),[null,null,'weather','markets',null])
+  assert.deepEqual(windowCards(solo),[null,null,'markets',null,null])
+})
+
+test('Date centres Schedule for one visit without changing the saved carousel',()=>{
+  const prefs={order:['brief','news','markets'],centre:'brief'}
+  assert.deepEqual(windowCards(prefs,'day','news').slice(1,4),['news','day','markets'])
+  assert.deepEqual(windowCards(prefs,'news').filter(Boolean),['brief','news','markets'])
+  assert.deepEqual(prefs.order,['brief','news','markets'])
+  assert.deepEqual(windowCards({order:['mail'],centre:'mail'},'day'),[null,null,'day','mail',null])
 })

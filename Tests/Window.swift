@@ -5,6 +5,7 @@ import WebKit
 // personal defaults, EventKit, login changes, network clients or authentication.
 @MainActor final class Fixture {
     var calls = [String]()
+    var setupDone = false
     var connected = false
     var selected = [String]()
     var providers = [String]()
@@ -13,7 +14,8 @@ import WebKit
     var playing=true
     var testingClocks=false
     var levels=["volume":35,"brightness":70]
-    var prefs: Object = ["motion":"reduced"]
+    var prefs: Object = ["motion":"reduced","watch":["OLD"]]
+    var hasForecast=false
     var revision = 1
     var deny = false
     var delayDay = false
@@ -29,15 +31,30 @@ import WebKit
         let list: [Object] = ["Daily", "Weekly", "Monthly"].map {
             ["name":$0, "category":$0=="Monthly" ? "Sports" : "UK", "search":$0 == "Monthly", "selected":providers.contains($0)]
         }
-        return ["placement":placement,"players":players,"version":"1.0.0","build":"10","newsEnabled":!providers.isEmpty,"providers":list,
-                "alerts":[],"calendar":connected,"revision":revision,"secure":["enabled":false]]
+        return ["placement":placement,"players":players,"version":"2.0.0","build":"22","setupDone":setupDone,"newsEnabled":!providers.isEmpty,"providers":list,
+                "alerts":[],"weather":hasForecast,"calendar":connected,"revision":revision,"secure":["enabled":false]]
     }
     func respond(_ action:String,_ data:Object) async throws -> Object {
         calls.append(action)
         switch action {
+        case "finishSetup":setupDone=true;return status
         case "setup":return ["status":status,"prefs":prefs,"agenda":agenda]
         case "settings":prefs=data; return ["revision":1]
+        case "weather/place":
+            guard data.string("id")=="off" else { throw Problem("Unexpected location request") }
+            hasForecast=false
+            return [:]
+        case "weather":
+            let now=Int(Date().timeIntervalSince1970)
+            let hours=(1...24).map {now+$0*3600}
+            let days=(0..<7).map {now+$0*86400}
+            return ["current":["temperature_2m":12,"weather_code":1,"is_day":1],"name":"Example","timezone":"Europe/London","updated":now*1000,
+                    "hourly":["time":hours,"temperature_2m":Array(repeating:10,count:24)],
+                    "daily":["time":days,"weather_code":Array(repeating:1,count:7)]]
         case "status":return status
+        case "alerts":
+            guard data.bool("enabling"),data["alerts"] as? [String] == ["timer"] else {throw Problem("Unexpected request")}
+            throw Problem("Notification permission denied")
         case "placement":placement=data.string("choice");return status
         case "playerConsent":players=data.bool("on") ? [data.string("player")] : [];return status
         case "playback":
@@ -89,6 +106,7 @@ import WebKit
     @MainActor static func exercise() async throws {
         let fixture = Fixture()
         let page=URL(fileURLWithPath:"build/Themisto.app/Contents/Resources/Web/index.html")
+        if CommandLine.arguments.contains("--finance"){fixture.prefs["motion"]="smooth"}
         let dashboard=Dashboard(page:page,handle:fixture.respond,didClose:{})
         guard let window=NSApp.windows.first(where:{$0.contentView is WKWebView}),
               let web=window.contentView as? WKWebView else { throw Problem("Missing window") }
@@ -114,26 +132,132 @@ import WebKit
             try await Task.sleep(for:.milliseconds(60))
         }
         try await expect("document.querySelector('#startup')?.hidden")
+        try await expect("document.querySelector('#welcomeOptions') && !document.querySelector('[name=timer]').checked")
+        try await click("skip-setup")
+        try await expect("!document.querySelector('dialog').open")
+        precondition(fixture.setupDone && !fixture.calls.contains("alerts") && !fixture.calls.contains("login"))
+        try await expect("document.querySelectorAll('article').length===5 && document.querySelectorAll('[data-do=finance-pick]').length===0")
+        try await click("quick-lock")
+        try await expect("document.querySelector('[data-change=secure]') && document.querySelector('dialog').open")
+        try await click("close")
+        try await js("document.querySelector('[data-panel=markets] .focusCard').click()")
+        try await click("finance-add")
+        try await expect("document.querySelector('[data-do=finance-allow]')")
+        precondition(!fixture.calls.contains("settings") && web.subviews.allSatisfy { !($0 is WKWebView) })
+        try await click("close")
+        if CommandLine.arguments.contains("--finance") {
+            try await Task.sleep(for:.milliseconds(500))
+            try await click("finance-add")
+            try await click("finance-allow")
+            try await expect("document.querySelector('.financePort')")
+            try await Task.sleep(for:.seconds(5))
+            guard let guest=web.subviews.compactMap({$0 as? WKWebView}).first,
+                  !guest.isHidden,guest.pageZoom==0.5,guest.url?.path=="/finance" else {throw Problem("Finance search unavailable")}
+            print("Search loaded",guest.frame.size)
+            precondition(!guest.configuration.websiteDataStore.isPersistent)
+            guest.load(URLRequest(url:Listing.url("AAPL:NASDAQ")!))
+            try await Task.sleep(for:.seconds(6))
+            try await click("finance-save")
+            try await click("finance-confirm")
+            precondition(fixture.prefs["watch"] as? [String]==["AAPL:NASDAQ"])
+            try await click("finance-expand")
+            try await Task.sleep(for:.seconds(3))
+            guard let expanded=web.subviews.compactMap({$0 as? WKWebView}).first,
+                  !expanded.isHidden,abs(expanded.pageZoom-0.85)<0.001,Listing.key(expanded.url)=="AAPL:NASDAQ" else {throw Problem("Expanded quote unavailable")}
+            print("Expanded listing",expanded.frame.size)
+            try await click("close")
+            try await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
+            try await expect("document.querySelector('.financeStill')?.naturalWidth>0")
+            guard expanded.isHidden else {throw Problem("Live browser covering snapshot")}
+            var cardWidths=Set<Int>()
+            var widths=Set<Int>()
+            for _ in 0..<24 {
+                try await Task.sleep(for:.milliseconds(30))
+                widths.insert(Int(expanded.frame.width))
+                if let w=try await web.evaluateJavaScript("Math.round(document.querySelector('[data-panel=markets]').getBoundingClientRect().width)") as? Int {cardWidths.insert(w)}
+                guard expanded.superview===web else {throw Problem("Finance disappeared during rotation")}
+            }
+            print("Browser widths during carousel switch",widths)
+            print("Distinct animated card widths",cardWidths.count)
+            try await expect("!document.querySelector('.financeStill')")
+            precondition(widths.count<=2 && cardWidths.count>2)
+            precondition(!expanded.isHidden && expanded.pageZoom==0.5 && expanded.superview===web)
+            try await expect("document.querySelector('.financeShortcuts button').textContent==='AAPL'")
+            try await js("document.querySelector('[data-panel=markets] .focusCard').click()")
+            try await expect("document.querySelector('.financeStill')?.naturalWidth>0")
+            try await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
+            try await expect("document.querySelector('.financeSide .financeStill')")
+            dashboard.shield()
+            try await expect("!document.querySelector('.financeStill')")
+            precondition(expanded.superview==nil && window.contentView is LockedView)
+            return
+        }
+        let writes=0
+        try await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
         try await click("refresh")
-        try await expect("document.querySelectorAll('#controls button').length===2 && !document.querySelector('#footer,.nd-expand,[draggable=true]')")
-        try await expect("document.querySelector('.nd-time time').textContent.split(':').length===3 && document.querySelector('[data-panel=mail] h3').textContent==='Email Inbox'")
-        let order = "Array.from(document.querySelectorAll('article')).map(el=>el.dataset.panel).join(',')"
+        try await expect("document.querySelectorAll('#controls button').length===3 && !document.querySelector('#footer,.nd-expand,[draggable=true]')")
+        try await expect("document.querySelector('.mast #localTime').textContent.split(':').length===3 && document.querySelector('[data-panel=mail] h3').textContent==='Email Inbox'")
+        try await expect("document.querySelector('.mast #today').textContent.length>=5 && document.querySelectorAll('.scheduleWeek button').length===7 && !document.querySelector('article #localTime')")
+        try await expect("!document.querySelector('.dashboardClock.glass') && getComputedStyle(document.querySelector('#localTime')).borderLeftWidth==='0px'")
+        try await js("document.querySelector('.scheduleWeek button[aria-pressed=false]').click()")
+        try await expect("!document.querySelector('.scheduleWeek button[aria-current][aria-pressed=true]')")
+        try await js("document.querySelector('[data-panel=mail] .focusCard').click()")
+        try await expect("document.querySelector('[data-panel=mail] [data-do=mail-settings]') && !document.querySelector('.scheduleWeek')")
+        try await click("today")
+        try await expect("!document.querySelector('dialog').open && document.querySelector('.scheduleWeek [aria-pressed=true][aria-current]').dataset.value===document.querySelector('#today').dataset.date")
+        try await click("today")
+        try await expect("!document.querySelector('dialog').open && document.activeElement===document.querySelector('.nd-layout')")
+        let order = "Array.from(document.querySelectorAll('article[data-col=\"1\"],article[data-col=\"2\"],article[data-col=\"3\"]')).map(el=>el.dataset.panel).join(',')"
         try await js("for(let i=0;i<3;i++)document.querySelector('.nd-layout').dispatchEvent(new WheelEvent('wheel',{deltaX:65}))")
-        try await expect(order+"==='day,mail,news'")
+        try await expect(order+"==='day,mail,weather'")
         try await js("for(const [name,x] of [['pointerdown',120],['pointermove',210],['pointerup',215]])document.querySelector('.nd-layout').dispatchEvent(new PointerEvent(name,{pointerId:5,isPrimary:true,button:0,clientX:x}))")
         try await expect(order+"==='news,day,mail'")
         try await js("document.querySelector('.nd-layout').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowLeft'}))")
-        try await expect(order+"==='mail,news,day'")
+        try await expect(order+"==='markets,news,day'")
         try await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
         try await expect(order+"==='news,day,mail'")
         try await js("document.querySelector('.nd-layout').dispatchEvent(new WheelEvent('wheel',{deltaY:120,deltaX:12}))")
         try await expect(order+"==='news,day,mail'")
-        precondition(!fixture.calls.contains("settings"))
+        precondition(fixture.calls.filter{$0=="settings"}.count==writes)
+        try await click("settings")
+        try await click("welcome")
+        try await js("document.querySelector('#welcomeOptions [name=timer]').click()")
+        precondition(!fixture.calls.contains("alerts"))
+        try await click("apply-setup")
+        try await expect("document.querySelector('dialog').textContent.includes('Notification permission denied')")
+        precondition(fixture.calls.filter{$0=="alerts"}.count==1 && !fixture.calls.contains("login"))
+        precondition(fixture.prefs["watch"] as? [String] == [])
+        try await click("close")
+        fixture.hasForecast=true
+        try await click("refresh")
+        try await click("show-weather")
+        try await expect(order+"==='mail,weather,markets' && document.querySelectorAll('.wxBody .forecastDay').length===7 && document.querySelectorAll('.wxHours>div').length===24")
+        try await click("forecast")
+        try await expect("document.querySelector('dialog').textContent.includes('Visibility') && !document.querySelector('dialog').textContent.includes('NaN')")
+        try await click("close")
+        try await click("settings")
+        try await click("layout")
+        try await js("document.querySelector('[data-row=weather] [data-do=hide]').click()")
+        try await expect("document.querySelector('[data-row=weather] [data-do=include]')")
+        try await click("close")
+        try await click("refresh")
+        try await click("show-weather")
+        try await expect(order+"==='day,weather,mail'")
+        try await js("document.querySelector('.nd-layout').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}))")
+        try await expect(order+"==='day,mail,markets'")
+        try await js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))")
+        try await expect(order+"==='news,day,mail'")
+        try await click("settings")
+        try await click("location")
+        try await click("off-weather")
+        try await expect("!document.querySelector('dialog').open && !document.querySelector('#topWeather').textContent.includes('12°')")
+        precondition(!fixture.hasForecast)
+        try await click("refresh")
         let originalSize = web.frame.size
         for width in [340, 660, 680, 820, 1024, 1280] {
             window.setContentSize(NSSize(width:CGFloat(width),height:740))
             try await expect("Math.abs(innerWidth-\(width))<2")
-            try await expect("document.documentElement.scrollWidth<=innerWidth && document.querySelector('.seconds').getBoundingClientRect().right < document.querySelector('.nd-weather').getBoundingClientRect().left")
+            try await expect("document.documentElement.scrollWidth<=innerWidth && Array.from(document.querySelectorAll('#localTime')).every(t=>{const b=t.getBoundingClientRect();return Math.abs(b.left+b.right-innerWidth)<3 && b.right<=document.querySelector('#topWeather').getBoundingClientRect().left+1 && b.left>=document.querySelector('#today').getBoundingClientRect().right-1})")
             try await expect("document.querySelector('.nd-launch').getBoundingClientRect().bottom <= innerHeight")
         }
         window.setContentSize(originalSize)
@@ -227,6 +351,8 @@ import WebKit
         try await click("clear-providers")
         try await js("document.querySelector('[name=provider][value=Weekly]').click()")
         dashboard.shield()
+        guard let cover=window.contentView as? LockedView,cover.corner.isEnabled,
+              cover.artworkSize==NSSize(width:2048,height:1152) else {throw Problem("Full-size lock wallpaper missing")}
         try await dashboard.restore()
         try await expect("document.querySelector('#providerCount').textContent.includes('1 of 3') && document.querySelector('[name=provider][value=Weekly]').checked")
         precondition(!fixture.calls.contains("news") && fixture.providers.isEmpty)

@@ -60,7 +60,8 @@ struct LockOptions: Codable, Equatable {
 
     static func read(_ defaults: UserDefaults) -> Self {
         guard let data = defaults.data(forKey: "secureLock"),
-              let saved = try? JSONDecoder().decode(Self.self, from: data) else {
+              let saved = try? JSONDecoder().decode(Self.self, from: data),
+              [1,5,15,30].contains(saved.minutes) else {
             var value = Self()
             value.enabled = defaults.object(forKey: "secureLock") != nil
             return value

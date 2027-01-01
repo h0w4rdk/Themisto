@@ -54,6 +54,10 @@ enum Command {
             let result=try await Self.ask("accounts")
             guard generation==epoch else {throw CancellationError()}
             guard let list=result["accounts"] as? [Object], !list.isEmpty else { throw Problem("No enabled Gmail or iCloud inboxes were found in Apple Mail.") }
+            // Invalidate in-flight reads for the previous Mail account directory.
+            epoch+=1
+            jobs.removeAll()
+            directory=nil
             accounts=list; permitted=Set(list.map{$0.string("id")}); cache.removeAll()
             UserDefaults.standard.set(true,forKey:"mailConnected")
             return ["accounts":list]
@@ -65,7 +69,12 @@ enum Command {
     func messages(_ args:Object) async throws -> Object {
         let account=args.string("account"), offset=args.int("offset")
         guard enabled, permitted.contains(account), (0...100000).contains(offset), running else {throw Problem("Open Mail and refresh your accounts.")}
-        if offset>0 {return try await Self.ask("list",account,String(offset))}
+        if offset>0 {
+            let generation=epoch
+            let page=try await Self.ask("list",account,String(offset))
+            guard epoch==generation, permitted.contains(account) else { throw CancellationError() }
+            return page
+        }
         if let job=jobs[account] {return try await job.value}
         if let (stamp,data)=cache[account], !args.bool("force"), Date().timeIntervalSince(stamp)<90 {return data}
         let generation=epoch

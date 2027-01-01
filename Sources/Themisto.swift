@@ -30,7 +30,7 @@ import UserNotifications
     private var login:SMAppService { SMAppService.mainApp }
     private var alerts:[String] { defaults.stringArray(forKey:"alerts") ?? [] }
     private var prefs:Object {
-        defaults.dictionary(forKey:"appearance") ?? ["order":["news","day","mail"],"theme":"peak",
+        defaults.dictionary(forKey:"appearance.v2") ?? defaults.dictionary(forKey:"appearance") ?? ["order":["news","day","mail"],"theme":"peak",
                                                        "motion":"smooth","opaque":false,"showWeather":true,"showChat":true]
     }
     private var placement: String { defaults.string(forKey:"placement") ?? "menu" }
@@ -296,7 +296,7 @@ import UserNotifications
         }
     }
     private func status() -> Object {
-        ["placement":placement,"players":media.enabled,"newsEnabled":news.enabled,"providers":news.catalogue,"secure":gate.options.output,"version":appVersion,"build":Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "dev","paused":paused,"login":loginState,"alerts":alerts,"mail":mail.enabled,"mailRunning":mail.running,
+        ["setupDone":defaults.bool(forKey:"quickSetupDone"),"placement":placement,"players":media.enabled,"newsEnabled":news.enabled,"providers":news.catalogue,"secure":gate.options.output,"version":appVersion,"build":Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "dev","paused":paused,"login":loginState,"alerts":alerts,"mail":mail.enabled,"mailRunning":mail.running,
          "revision":agenda.revision,"calendar":agenda.enabled,"settingsRevision":settingsRevision,
          "weather":weather.configured,"device":weather.device,"reduced":NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
          "opaque":NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency]
@@ -325,6 +325,9 @@ import UserNotifications
             news.select(selected)
             schedule()
             return status()
+        case "finishSetup":
+            defaults.set(true, forKey:"quickSetupDone")
+            return status()
         case "placement":
             try place(args.string("choice"))
             return status()
@@ -335,15 +338,27 @@ import UserNotifications
             return status()
         case "playback":return try await media.playback(args)
         case "settings":
-            guard let order=args["order"] as? [String],order.count==3,Set(order).count==3,
-                  Set(order).isSubset(of:Set(["day","news","mail","weather","brief"])),
+            guard let order=args["order"] as? [String],(1...6).contains(order.count),Set(order).count==order.count,
+                  let centre=args["centre"] as? String,order.contains(centre),
+                  Set(order).isSubset(of:Set(["day","news","mail","weather","brief","markets"])),
                   ["peak","silk","contour"].contains(args.string("theme")),
                   ["smooth","reduced"].contains(args.string("motion")) else {throw Problem("Check your layout.")}
-            let value:Object=["theme":args.string("theme"),"order":order,"motion":args.string("motion"),
+            guard let watch=args["watch"] as? [String],
+                  Set(watch).count==watch.count,watch.allSatisfy(Listing.valid)
+            else { throw Problem("Check your watchlist.") }
+            let slots=args["shortcuts"] as? [String] ?? []
+            let pinned=slots.filter{!$0.isEmpty}
+            guard slots.count<=4,Set(pinned).count==pinned.count,Set(pinned).isSubset(of:Set(watch)) else {throw Problem("Check Stock shortcuts.")}
+            func zoom(_ name:String,_ fallback:Int)->Int {
+                let n=args.int(name)
+                return (35...125).contains(n) ? n : fallback
+            }
+            let value:Object=["stockZoom":zoom("stockZoom",50),"expandedZoom":zoom("expandedZoom",85),"shortcuts":slots,
+                              "financeConsent":args.bool("financeConsent"),"financeVersion":1,"selectedMarket":args.string("selectedMarket"),"watch":watch,"centre":centre,"carouselVersion":3,"theme":args.string("theme"),"order":order,"motion":args.string("motion"),
                               "opaque":args.bool("opaque"),"showWeather":args.bool("showWeather"),
                               "showChat":args["showChat"] as? Bool ?? true,
                               "seconds":args["seconds"] as? Bool ?? true]
-            defaults.set(value,forKey:"appearance");settingsRevision+=1
+            defaults.set(value,forKey:"appearance.v2");settingsRevision+=1
             return ["revision":settingsRevision]
         case "calendar/connect":return try await agenda.connect()
         case "calendar/choose":let result=try agenda.choose(args);schedule();return result
