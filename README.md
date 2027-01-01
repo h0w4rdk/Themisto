@@ -31,9 +31,9 @@ This exception applies only to Themisto. You can also [read Apple’s guidance](
 
 [DMG checksum](https://github.com/h0w4rdk/Themisto/releases/download/v2.0.0/Themisto-v2.0.0.dmg.sha256) · [Build on macOS](#build-on-macos) · [User guide](Documentation/Guide.md) · [Privacy](PRIVACY.md) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)
 
-![Themisto with upcoming events between the headlines and inbox, above a mountain lake](Documentation/dashboard.png)
+![Themisto v2.0.0 showing today’s schedule between Overview and Top stories on the left and Email Inbox and Weather on the right](Documentation/dashboard.png)
 
-*Earlier layout preview with fictional messages, events and headlines.*
+*Themisto v2.0.0 with fictional events, headlines, messages and weather data.*
 
 ## What you can do
 
